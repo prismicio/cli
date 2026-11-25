@@ -45,6 +45,12 @@ export default createCommand(config, async ({ positionals, values }) => {
 		);
 	}
 
+	if (input === "-" && process.stdin.isTTY) {
+		throw new CommandError(
+			`Pipe the tool input to stdin, e.g. echo '{"key":"value"}' | prismic mcp call ${name} --input -`,
+		);
+	}
+
 	const json = input === "-" ? await text(process.stdin) : input;
 	let args: unknown;
 	try {
