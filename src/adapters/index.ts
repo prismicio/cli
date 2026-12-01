@@ -1,5 +1,5 @@
 import { readFile, rm } from "node:fs/promises";
-import { sep } from "node:path";
+import { relative, sep } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 
 import type { DynamicCustomTypeModel, SharedSliceModel } from "@prismicio/types-internal";
@@ -355,6 +355,11 @@ async function readModels<T extends { id: string }>(
 					if (error instanceof SyntaxError) throw new CommandError(error.message, { cause: error });
 					throw error;
 				});
+				if (typeof (model as { id?: unknown } | null)?.id !== "string") {
+					throw new CommandError(
+						`${relative(process.cwd(), path)}: Expected an object with a string "id".`,
+					);
+				}
 				return { library, directory: new URL(".", modelPath), modelPath, model };
 			}),
 		);

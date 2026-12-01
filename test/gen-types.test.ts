@@ -49,3 +49,16 @@ it("names a model file that is not valid JSON", async ({ expect, project, prismi
 	);
 	expect(stderr).not.toContain("reached a bug");
 });
+
+it("names a model file that has no id", async ({ expect, project, prismic }) => {
+	const slicePath = new URL("slices/Invalid/model.json", project);
+	await mkdir(new URL(".", slicePath), { recursive: true });
+	await writeFile(slicePath, "{}");
+
+	const { stderr, exitCode } = await prismic("gen", ["types"]);
+	expect(exitCode).toBe(1);
+	expect(stderr).toContain(
+		`${["slices", "Invalid", "model.json"].join(sep)}: Expected an object with a string "id".`,
+	);
+	expect(stderr).not.toContain("reached a bug");
+});
