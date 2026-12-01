@@ -357,7 +357,7 @@ async function readModels<T extends { id: string }>(
 				});
 				if (typeof (model as { id?: unknown } | null)?.id !== "string") {
 					throw new CommandError(
-						`${relative(process.cwd(), path)}: Expected an object with a string "id".`,
+						`${relative(process.cwd(), path)}: This file is not a valid model.`,
 					);
 				}
 				return { library, directory: new URL(".", modelPath), modelPath, model };
