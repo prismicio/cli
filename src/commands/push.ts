@@ -175,8 +175,7 @@ function explainRejectedModels(error: BadRequestError): Error {
 	const body = z.safeParse(BulkUpdateErrorSchema, error.body).data;
 	const rejected = [...(body?.details.customTypes ?? []), ...(body?.details.slices ?? [])];
 	if (rejected.length === 0) return error;
-	const lines = rejected.map(({ id, error }) => `${id}: ${error}`);
-	if (body?.message) lines.unshift(body.message);
+	const lines = rejected.map(({ id, error }) => `${id}: ${error.trim()}`);
 	return new CommandError(["Prismic rejected these models:", ...lines].join("\n"));
 }
 

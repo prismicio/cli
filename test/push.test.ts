@@ -198,6 +198,7 @@ describe("with an isolated repository", () => {
 		expect(exitCode).toBe(1);
 		expect(stderr).toContain("Prismic rejected these models:");
 		expect(stderr).toContain(`${customType.id}: api ID incorrect for uid field`);
+		expect(stderr).not.toContain("malformed");
 		expect(stderr).not.toContain("unexpected error");
 	});
 
