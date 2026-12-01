@@ -457,7 +457,7 @@ function explainRequestError(error: unknown): unknown {
 	if (!details) return error;
 	return new CommandError(
 		[...details.customTypes, ...details.slices]
-			.map(({ id, error }) => `Could not push ${id}: ${error}`)
+			.map(({ id, error }) => `Could not push ${id}: ${error.trim()}`)
 			.join("\n"),
 	);
 }
