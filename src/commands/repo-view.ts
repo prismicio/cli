@@ -23,6 +23,11 @@ const config = {
 			dependsOn: "web",
 			description: "Page of the repository to open with --web (e.g. builder/upcoming/<release-id>)",
 		},
+		"no-browser": {
+			type: "boolean",
+			dependsOn: "web",
+			description: "Print the link without opening the browser",
+		},
 		json: { type: "boolean", description: "Output as JSON" },
 		repo: { type: "string", short: "r", description: "Repository domain" },
 	},
@@ -44,6 +49,10 @@ export default createCommand(config, async ({ values }) => {
 				getToken,
 				onUnauthorized,
 			}));
+		}
+		if (values["no-browser"]) {
+			console.info(link);
+			return;
 		}
 		// openBrowser() runs a shell, so a link can't contain shell syntax,
 		// including cmd.exe's %NAME%.
