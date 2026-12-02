@@ -232,9 +232,10 @@ async function main(): Promise<void> {
 		process.exitCode = 1;
 
 		const message = await getErrorMessage(error).catch(() => undefined);
-		// The MCP server already logs tool errors, which can quote tool input.
+		// mcp errors can quote tool input, which the MCP server already logs.
 		if (isTracked) {
-			trackCommandEnd({ error: error instanceof McpError ? error.name : (message ?? error) });
+			const redact = command === "mcp" && error instanceof Error;
+			trackCommandEnd({ error: redact ? error.name : (message ?? error) });
 		}
 
 		if (KNOWN_ERRORS.some((type) => error instanceof type)) {

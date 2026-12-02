@@ -41,7 +41,7 @@ export default createCommand(config, async ({ positionals, values }) => {
 	const [name, ...extra] = positionals;
 	if (extra.length > 0) {
 		throw new CommandError(
-			`Unexpected argument${extra.length > 1 ? "s" : ""}: ${extra.map((arg) => JSON.stringify(arg)).join(" ")}. Pass the tool input with --input.`,
+			`Unexpected argument${extra.length > 1 ? "s" : ""}. Pass the tool input with --input.`,
 		);
 	}
 	const { input = "{}" } = values;

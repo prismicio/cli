@@ -191,7 +191,7 @@ export function getFullCommand(): string {
 	if (call !== -1) {
 		// Drop all other arguments, as `--input` can come anywhere.
 		const name = process.argv[call + 1];
-		const tool = name && !name.startsWith("-") ? [name] : [];
+		const tool = /^\w+$/.test(name ?? "") ? [name] : [];
 		return [...process.argv.slice(0, 2), "mcp", "call", ...tool, "<redacted>"].join(" ");
 	}
 	return process.argv.join(" ");
