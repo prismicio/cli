@@ -38,12 +38,7 @@ const TOOLS_REQUIRING_CONFIRMATION = [
 ];
 
 export default createCommand(config, async ({ positionals, values }) => {
-	const [name, ...extra] = positionals;
-	if (extra.length > 0) {
-		throw new CommandError(
-			`Unexpected argument${extra.length > 1 ? "s" : ""}. Pass the tool input with --input.`,
-		);
-	}
+	const [name] = positionals;
 	const { input = "{}" } = values;
 	if (TOOLS_REQUIRING_CONFIRMATION.includes(name) && !values["user-confirmed"]) {
 		throw new CommandError(
