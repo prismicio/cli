@@ -46,6 +46,33 @@ it("opens a guest account's repository with a link that logs in", async ({
 	expect(link.searchParams.get("redirect_uri")).toBe(`https://${repo}.${host}/`);
 });
 
+it("opens a given page of a guest account's repository", async ({
+	expect,
+	prismic,
+	login,
+	repo,
+	host,
+}) => {
+	await login({
+		guest: {
+			claimUrl: "https://example.com/claim",
+			disablesAt: Date.now() + 60_000,
+			deletesAt: Date.now() + 14 * 24 * 60 * 60 * 1000,
+		},
+	});
+	const { stdout, stderr, exitCode } = await prismic("repo", [
+		"view",
+		"--web",
+		"--path",
+		"builder/upcoming/abc",
+	]);
+	expect(exitCode, stderr).toBe(0);
+	const link = new URL(stdout.match(/Opening (\S+)/)![1]);
+	expect(link.searchParams.get("redirect_uri")).toBe(
+		`https://${repo}.${host}/builder/upcoming/abc`,
+	);
+});
+
 it("refuses to work on a disabled guest account", async ({ expect, prismic, login }) => {
 	await login({
 		guest: {

@@ -18,30 +18,36 @@ const config = {
 	`,
 	options: {
 		web: { type: "boolean", short: "w", description: "Open repository in browser" },
+		path: {
+			type: "string",
+			dependsOn: "web",
+			description: "Page of the repository to open with --web (e.g. builder/upcoming/<release-id>)",
+		},
 		json: { type: "boolean", description: "Output as JSON" },
 		repo: { type: "string", short: "r", description: "Repository domain" },
 	},
 } satisfies CommandConfig;
 
 export default createCommand(config, async ({ values }) => {
-	const { repo = await getRepositoryName(), web, json } = values;
+	const { repo = await getRepositoryName(), web, path = "", json } = values;
 
 	const host = await getHost();
 	const url = `https://${repo}.${host}/`;
 
 	if (web) {
-		let link = url;
+		const page = url + path.replace(/^\/+/, "");
+		let link = page;
 		if (await getGuest()) {
 			({ url: link } = await createGuestLink({
 				apiUrl: getApiUrl(host),
-				redirectUri: url,
+				redirectUri: page,
 				getToken,
 				onUnauthorized,
 			}));
 		}
-		// openBrowser() runs a shell, so a link from Prismic can't contain shell
-		// syntax, including cmd.exe's %NAME%.
-		if (link === url || (/^https:\/\/[\w\-.:/?=&~+]+$/.test(link) && URL.canParse(link))) {
+		// openBrowser() runs a shell, so a link can't contain shell syntax,
+		// including cmd.exe's %NAME%.
+		if (/^https:\/\/[\w\-.:/?=&~+]+$/.test(link) && URL.canParse(link)) {
 			openBrowser(new URL(link));
 		}
 		console.info(`Opening ${link}`);
