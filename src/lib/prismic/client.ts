@@ -963,25 +963,39 @@ async function requestMcp<T>(
 	schema: z.ZodMiniType<T>,
 	config: Config,
 ): Promise<T> {
+	const id = 1;
+	const messageSchema = z.pipe(
+		z.transform((body) => (typeof body === "string" ? readSseMessage(body, id) : body)),
+		McpMessageSchema,
+	);
 	const message = await request(getMcpServiceUrl(config.host), {
 		method: "POST",
-		json: { jsonrpc: "2.0", id: 1, method, params },
+		json: { jsonrpc: "2.0", id, method, params },
 		headers: {
 			Authorization: `Bearer ${await config.getToken()}`,
 			// The MCP server rejects requests that don't accept both.
 			Accept: "application/json, text/event-stream",
 		},
 		onUnauthorized: config.onUnauthorized,
-		schema: McpMessageSchema,
+		schema: messageSchema,
 	}).catch((error) => {
 		if (error instanceof BadRequestError || error instanceof UnknownRequestError) {
-			const body = z.safeParse(McpMessageSchema, error.body);
+			const body = z.safeParse(messageSchema, error.body);
 			if (body.data?.error) throw new McpError(body.data.error.message);
 		}
 		throw error;
 	});
 	if (message.error) throw new McpError(message.error.message);
 	return z.parse(schema, message.result);
+}
+
+function readSseMessage(body: string, id: number): unknown {
+	return body
+		.split(/\r?\n\r?\n/)
+		.map((event) => event.split(/\r?\n/).flatMap((line) => line.match(/^data: ?(.*)/s)?.[1] ?? []))
+		.filter((data) => data.length > 0)
+		.map((data) => JSON.parse(data.join("\n")))
+		.find((message) => message?.id === id && !message.method);
 }
 
 export class McpError extends Error {
