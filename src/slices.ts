@@ -35,6 +35,9 @@ export function connectSlices(
 				`Slice "${id}" is already connected to "${customType.id}" in slice zone "${sliceZone}".`,
 			);
 		}
-		sliceZoneField.config.choices[id] = { type: "SharedSlice" };
+		sliceZoneField.config.choices = {
+			...sliceZoneField.config.choices,
+			[id]: { type: "SharedSlice" },
+		};
 	}
 }

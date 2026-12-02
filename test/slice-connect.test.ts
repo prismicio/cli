@@ -107,6 +107,32 @@ it("connects several slices to a type", async ({ expect, prismic, project }) => 
 	});
 });
 
+it("connects slices whose ids are Object.prototype keys", async ({ expect, prismic, project }) => {
+	const proto = buildSlice({ id: "__proto__", name: "SliceProto" });
+	const constructor = buildSlice({ id: "constructor", name: "SliceConstructor" });
+	const customType = buildCustomType({
+		format: "page",
+		json: { Main: { slices: { type: "Slices", config: { choices: {} } } } },
+	});
+
+	await writeLocalSlice(project, proto);
+	await writeLocalSlice(project, constructor);
+	await writeLocalCustomType(project, customType);
+
+	const { stderr, exitCode } = await prismic("slice", [
+		"connect",
+		proto.id,
+		constructor.id,
+		"--to",
+		customType.id,
+	]);
+	expect(exitCode, stderr).toBe(0);
+
+	const updated = await readLocalCustomType(project, customType.id);
+	const choices = (updated.json.Main.slices as DynamicSlicesModel).config!.choices!;
+	expect(Object.keys(choices)).toEqual(["__proto__", "constructor"]);
+});
+
 it("connects no slice when one is already connected", async ({ expect, prismic, project }) => {
 	const hero = buildSlice();
 	const features = buildSlice();
