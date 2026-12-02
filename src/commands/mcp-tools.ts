@@ -10,6 +10,8 @@ const config = {
 
 		With names, print each tool's definition, with its input JSON schema, as one
 		JSON line. Load a tool's definition before you call it.
+
+		@experimental - This command may change or be removed in any release and does not follow semver.
 	`,
 	positionals: {
 		name: { description: "One or more tool names to load", required: false },

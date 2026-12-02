@@ -9,6 +9,8 @@ export default createCommandRouter({
 
 		For coding agents that can't use the Prismic MCP server's tools in this
 		session. If its tools are available, use them instead.
+
+		@experimental - This command may change or be removed in any release and does not follow semver.
 	`,
 	agents: `
 		Run \`prismic mcp tools\` to list tool names. Load the definitions of the tools

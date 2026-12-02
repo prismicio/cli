@@ -11,6 +11,8 @@ const config = {
 
 		Load the tool's definition first with \`prismic mcp tools <name>\`, and
 		pass input that matches its input schema.
+
+		@experimental - This command may change or be removed in any release and does not follow semver.
 	`,
 	positionals: {
 		name: { description: "Tool name", required: true },
