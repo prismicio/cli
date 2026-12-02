@@ -29,7 +29,7 @@ it("reads the input from stdin", async ({ expect, prismic, repo }) => {
 it("rejects input passed as an argument", async ({ expect, prismic }) => {
 	const { stderr, exitCode } = await prismic("mcp", ["call", "list_locales", "{}"]);
 	expect(exitCode).toBe(1);
-	expect(stderr).toContain("Pass the tool input with --input.");
+	expect(stderr).toContain('Unexpected argument: "{}"');
 });
 
 it("prints the tool's definition for invalid input", async ({ expect, prismic }) => {

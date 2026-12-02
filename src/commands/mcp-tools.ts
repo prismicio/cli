@@ -14,7 +14,7 @@ const config = {
 		@experimental - This command may change or be removed in any release and does not follow semver.
 	`,
 	positionals: {
-		name: { description: "One or more tool names to load", required: false },
+		name: { description: "One or more tool names to load", required: false, multiple: true },
 	},
 } satisfies CommandConfig;
 

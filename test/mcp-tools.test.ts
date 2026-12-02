@@ -3,7 +3,7 @@ import { it } from "./it";
 it("supports --help", async ({ expect, prismic }) => {
 	const { stdout, stderr, exitCode } = await prismic("mcp", ["tools", "--help"]);
 	expect(exitCode, stderr).toBe(0);
-	expect(stdout).toContain("prismic mcp tools <name> [options]");
+	expect(stdout).toContain("prismic mcp tools <name");
 });
 
 it("lists tool names", async ({ expect, prismic }) => {

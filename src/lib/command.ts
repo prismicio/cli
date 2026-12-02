@@ -10,7 +10,7 @@ export type CommandConfig = {
 	/** Help shown only to detected agents, after the shared text in the AGENTS section. */
 	agents?: string;
 	sections?: Record<string, string>;
-	positionals?: Record<string, { description: string; required?: boolean }>;
+	positionals?: Record<string, { description: string; required?: boolean; multiple?: boolean }>;
 	options?: Record<
 		string,
 		ParseArgsOptionDescriptor & {
