@@ -30,6 +30,7 @@ import { MissingPackageJson } from "./lib/packageJson";
 import {
 	getUserProfile,
 	InvalidRepositoryDomainError,
+	McpError,
 	UnsupportedFileTypeError,
 } from "./lib/prismic/client";
 import { InvalidEnvironmentError } from "./lib/prismic/environments";
@@ -68,6 +69,7 @@ import {
 	UnknownProjectRootError,
 } from "./project";
 import {
+	getFullCommand,
 	getTrackedUserId,
 	initTracking,
 	isTelemetryEnabled,
@@ -87,6 +89,7 @@ const KNOWN_ERRORS = [
 	SliceItemsNotFoundError,
 	UnsupportedFileTypeError,
 	InvalidRepositoryDomainError,
+	McpError,
 	NoSupportedFrameworkError,
 	ModelExistsError,
 	SliceNotFoundError,
@@ -229,7 +232,11 @@ async function main(): Promise<void> {
 		process.exitCode = 1;
 
 		const message = await getErrorMessage(error).catch(() => undefined);
-		if (isTracked) trackCommandEnd({ error: message ?? error });
+		// mcp errors can quote tool input, which the MCP server already logs.
+		if (isTracked) {
+			const redact = command === "mcp" && error instanceof Error;
+			trackCommandEnd({ error: redact ? error.name : (message ?? error) });
+		}
 
 		if (KNOWN_ERRORS.some((type) => error instanceof type)) {
 			console.error(message);
@@ -269,6 +276,7 @@ async function initSentry(options: {
 		appName: packageJson.name,
 		appVersion: packageJson.version,
 		environment: env.PRISMIC_SENTRY_ENVIRONMENT,
+		command: getFullCommand(),
 	});
 
 	sentrySetTag("host", host);
