@@ -179,7 +179,7 @@ export default createCommand(config, async ({ values }) => {
 		const origin = starterPreviews[0] && getStarterOrigin(starterPreviews[0].url);
 		if (!origin) {
 			throw new CommandError(
-				`Repository "${repo}" has no starter project. Run \`prismic init --repo ${repo}\` inside a Next.js, Nuxt, or SvelteKit project instead.`,
+				`Repository "${repo}" has no starter to download: it is empty, or its starter was already set up. Run \`prismic init --repo ${repo}\` inside the project that holds its code.`,
 			);
 		}
 		await downloadStarter(origin, repo);

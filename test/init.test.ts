@@ -125,7 +125,7 @@ it("downloads the starter project in an empty folder", async ({
 	await expect(readLocalCustomType(folder, "page")).resolves.toMatchObject({ id: "page" });
 }, 120_000);
 
-it("fails in an empty folder when the repository has no starter project", async ({
+it("fails in an empty folder when the repository has no starter", async ({
 	expect,
 	home,
 	prismic,
@@ -137,7 +137,7 @@ it("fails in an empty folder when the repository has no starter project", async 
 		nodeOptions: { cwd: fileURLToPath(folder) },
 	});
 	expect(exitCode).toBe(1);
-	expect(stderr).toContain(`Repository "${repo}" has no starter project.`);
+	expect(stderr).toContain(`Repository "${repo}" has no starter to download`);
 });
 
 it("creates a repo with a display name from --repo-name", async ({

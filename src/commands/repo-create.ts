@@ -73,6 +73,7 @@ export async function createRepo(config: {
 	const { name, empty, host } = config;
 
 	const agent = detectAgent();
+	console.info("Creating repository...");
 	const repo = await createRepository({ empty, agent, getToken, host, onUnauthorized });
 	const repoConfig = { repo, getToken, host, onUnauthorized };
 
