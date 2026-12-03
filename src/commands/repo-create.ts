@@ -1,5 +1,6 @@
 import { FRAMEWORKS, getAdapter } from "../adapters";
 import { getHost, getToken, onUnauthorized, reauthenticate } from "../auth";
+import { detectAgent } from "../lib/ai";
 import { CommandError, createCommand, type CommandConfig } from "../lib/command";
 import { createRepository, enableTypeBuilder, setRepositoryName } from "../lib/prismic/client";
 import { completeOnboardingSteps } from "../lib/prismic/onboarding";
@@ -72,7 +73,8 @@ export async function createRepo(config: {
 }): Promise<string> {
 	const { name, empty, host } = config;
 
-	const repo = await createRepository({ empty, getToken, host, onUnauthorized });
+	const agent = detectAgent();
+	const repo = await createRepository({ empty, agent, getToken, host, onUnauthorized });
 	const repoConfig = { repo, getToken, host, onUnauthorized };
 
 	if (name) await setRepositoryName(name, repoConfig);

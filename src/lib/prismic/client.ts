@@ -201,14 +201,14 @@ export async function toggleOnboardingStep(
 	});
 }
 
-export async function createRepository(config: Config & { empty?: boolean }): Promise<string> {
+export async function createRepository(
+	config: Config & { empty?: boolean; agent: string | undefined },
+): Promise<string> {
+	const { empty, agent } = config;
 	const { repository } = await request(getRepositoryServiceUrl(config.host), {
 		method: "POST",
-		json: { empty: config.empty },
-		headers: {
-			Authorization: `Bearer ${await config.getToken()}`,
-			"X-Prismic-Source-Usecase": "cli",
-		},
+		json: { ...(empty && { empty }), app: "cli", agent },
+		headers: { Authorization: `Bearer ${await config.getToken()}` },
 		onUnauthorized: config.onUnauthorized,
 		schema: z.object({ repository: z.string() }),
 		unknownErrorMessage: "Failed to create repository",
