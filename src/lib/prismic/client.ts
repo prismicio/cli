@@ -4,6 +4,7 @@ import type { DynamicCustomTypeModel, SharedSliceModel } from "@prismicio/types-
 import * as z from "zod/mini";
 
 import { env } from "../../env";
+import { CommandError } from "../command";
 import { BadRequestError, request, UnknownRequestError, type RequestOptions } from "../request";
 import { appendTrailingSlash, isSubdomain } from "../url";
 
@@ -213,6 +214,13 @@ export async function createRepository(
 		schema: z.object({ repository: z.string() }),
 		unknownErrorMessage:
 			"Failed to create repository. It may exist anyway, so run `prismic repo list` to check.",
+	}).catch((error) => {
+		// Prismic refused to create the repository, so nothing exists. The message says why.
+		if (error instanceof BadRequestError) {
+			const body = z.safeParse(z.object({ message: z.string() }), error.body);
+			if (body.success) throw new CommandError(body.data.message);
+		}
+		throw error;
 	});
 	return repository;
 }
