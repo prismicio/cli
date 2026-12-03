@@ -207,11 +207,12 @@ export async function createRepository(
 	const { empty, agent } = config;
 	const { repository } = await request(getRepositoryServiceUrl(config.host), {
 		method: "POST",
-		json: { ...(empty && { empty }), app: "cli", agent },
+		json: { empty, app: "cli", agent },
 		headers: { Authorization: `Bearer ${await config.getToken()}` },
 		onUnauthorized: config.onUnauthorized,
 		schema: z.object({ repository: z.string() }),
-		unknownErrorMessage: "Failed to create repository",
+		unknownErrorMessage:
+			"Failed to create repository. It may exist anyway, so run `prismic repo list` to check.",
 	});
 	return repository;
 }

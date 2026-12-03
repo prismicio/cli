@@ -52,14 +52,13 @@ export default createCommand(config, async ({ values }) => {
 	const host = await getHost();
 	if (!process.env.CI && !(await getToken())) await reauthenticate({ guest: true });
 	const domain = await createRepo({ name, empty, host });
+	console.info(`Repository created: ${domain}`);
+	console.info(`URL: https://${domain}.${host}/`);
+
 	// The editor shows code snippets for the repository's framework.
 	if (framework) {
 		await enableTypeBuilder(framework, { repo: domain, getToken, host, onUnauthorized });
-	}
-
-	console.info(`Repository created: ${domain}`);
-	console.info(`URL: https://${domain}.${host}/`);
-	if (!adapter && !empty) {
+	} else if (!empty) {
 		console.info(
 			`Run \`prismic init --repo ${domain}\` in an empty folder to download its starter project.`,
 		);

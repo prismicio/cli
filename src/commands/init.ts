@@ -7,7 +7,6 @@ import { getHost, getToken, reauthenticate } from "../auth";
 import { DEFAULT_PRISMIC_HOST, env } from "../env";
 import { CommandError, createCommand, exclusiveOptions, type CommandConfig } from "../lib/command";
 import {
-	findPackageJson,
 	getInstallCommand,
 	getMajorDependencyUpdates,
 	installDependencies,
@@ -157,11 +156,7 @@ export default createCommand(config, async ({ values }) => {
 	const isEmptyFolder =
 		!existingConfig &&
 		!legacySliceMachineConfig &&
-		(await readdir(process.cwd())).every((name) => name.startsWith(".")) &&
-		(await findPackageJson().then(
-			() => false,
-			() => true,
-		));
+		(await readdir(process.cwd())).every((name) => name.startsWith("."));
 
 	let adapter = isEmptyFolder ? undefined : await getProjectAdapter();
 
@@ -385,8 +380,8 @@ async function getProjectAdapter(): Promise<Adapter> {
 }
 
 async function downloadStarter(origin: string, repo: string): Promise<void> {
-	const response = await fetch(`${origin}/starter.tar.gz`);
-	if (!response.ok) {
+	const response = await fetch(`${origin}/starter.tar.gz`).catch(() => undefined);
+	if (!response?.ok) {
 		throw new CommandError(
 			`Could not download the starter project from ${origin}. Run \`prismic init --repo ${repo}\` to try again.`,
 		);
@@ -396,18 +391,26 @@ async function downloadStarter(origin: string, repo: string): Promise<void> {
 	const readField = (offset: number, length: number) =>
 		archive.toString("utf8", offset, offset + length).replace(/\0.*$/s, "");
 	let offset = 0;
+	let longName: string | undefined;
 	while (offset + 512 <= archive.length && archive[offset] !== 0) {
 		const name = readField(offset, 100);
 		const prefix = readField(offset + 345, 155);
 		const size = Number.parseInt(readField(offset + 124, 12), 8) || 0;
-		const isFile = ["0", ""].includes(readField(offset + 156, 1));
+		const type = readField(offset + 156, 1);
 		const start = offset + 512;
 		offset = start + Math.ceil(size / 512) * 512;
-		if (!isFile) continue;
 
-		const path = resolve(prefix ? `${prefix}/${name}` : name);
+		// GNU and pax archives store names longer than the header fields in an entry before the file.
+		if (type === "L") longName = readField(start, size);
+		if (type === "x") longName = /^\d+ path=(.*)$/m.exec(readField(start, size))?.[1];
+		if (type === "L" || type === "x") continue;
+		const fileName = longName ?? (prefix ? `${prefix}/${name}` : name);
+		longName = undefined;
+		if (!["0", ""].includes(type)) continue;
+
+		const path = resolve(fileName);
 		if (!path.startsWith(process.cwd() + sep)) {
-			throw new CommandError(`The starter project has an invalid file path: ${name}`);
+			throw new CommandError(`The starter project has an invalid file path: ${fileName}`);
 		}
 		await mkdir(dirname(path), { recursive: true });
 		await writeFile(path, archive.subarray(start, start + size), { flag: "wx" }).catch((error) => {
