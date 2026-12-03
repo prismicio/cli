@@ -3,7 +3,7 @@ import { getHost, getToken, onUnauthorized } from "../auth";
 import { CommandError, createCommand, type CommandConfig } from "../lib/command";
 import { addPreview, deletePreview, getPreviews, setSimulatorUrl } from "../lib/prismic/client";
 
-const STARTER_PREVIEW_HOST = /^prismic-starter-next-[a-z0-9]+\.vercel\.app$/;
+export const STARTER_PREVIEW_URL = /^https:\/\/prismic-starter-next-[^/]+\.vercel\.app\//;
 
 const config = {
 	name: "prismic connect",
@@ -27,12 +27,12 @@ export default createCommand(config, async ({ values }) => {
 	const { repo = await getActiveRepositoryName() } = values;
 
 	const simulatorUrl = adapter.localSimulatorUrl;
-	const isServing = await fetch(simulatorUrl, { signal: AbortSignal.timeout(10_000) })
+	const isServing = await fetch(simulatorUrl, { signal: AbortSignal.timeout(60_000) })
 		.then((response) => response.ok)
 		.catch(() => false);
 	if (!isServing) {
 		throw new CommandError(
-			`Could not reach ${simulatorUrl}. Start your development server (for example \`npm run dev\`), then run \`prismic connect\` again.`,
+			`Could not load ${simulatorUrl}. Start your development server (for example \`npm run dev\`), then run \`prismic connect\` again.`,
 		);
 	}
 
@@ -47,7 +47,7 @@ export default createCommand(config, async ({ values }) => {
 	}
 	await Promise.all(
 		previews
-			.filter((preview) => STARTER_PREVIEW_HOST.test(URL.parse(preview.url)?.hostname ?? ""))
+			.filter((preview) => STARTER_PREVIEW_URL.test(preview.url))
 			.map((preview) => deletePreview(preview.id, clientConfig)),
 	);
 

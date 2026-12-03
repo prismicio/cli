@@ -18,7 +18,7 @@ describe("with the development server port", { concurrent: false }, () => {
 	it("fails when the development server is not running", async ({ expect, prismic }) => {
 		const { stderr, exitCode } = await prismic("connect");
 		expect(exitCode).toBe(1);
-		expect(stderr).toContain("Could not reach http://localhost:3000/slice-simulator");
+		expect(stderr).toContain("Could not load http://localhost:3000/slice-simulator");
 		expect(stderr).toContain("Start your development server");
 	});
 

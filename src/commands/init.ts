@@ -43,6 +43,7 @@ import {
 	UnknownProjectRootError,
 	updateConfig,
 } from "../project";
+import { STARTER_PREVIEW_URL } from "./connect";
 import { createRepo } from "./repo-create";
 
 const config = {
@@ -158,7 +159,6 @@ export default createCommand(config, async ({ values }) => {
 		!existingConfig &&
 		!legacySliceMachineConfig &&
 		(await readdir(process.cwd())).every((name) => name.startsWith("."));
-	const isStarterRepository = !repo || isEmptyFolder;
 
 	let adapter = isEmptyFolder ? undefined : await getProjectAdapter();
 
@@ -167,18 +167,18 @@ export default createCommand(config, async ({ values }) => {
 		console.info(`Created repository: ${repo}`);
 	}
 
-	if (isEmptyFolder) {
-		await downloadStarter({ repo, getToken, host });
-		existingConfig = await readConfig();
-	}
-	adapter ??= await getProjectAdapter();
-
 	const connectedRepository = await getRepository({ repo, getToken, host }).catch((error) => {
 		if (!(error instanceof ForbiddenRequestError)) throw error;
 		throw new CommandError(
 			`Repository "${repo}" not found in your account. Check the name or request access to the repository.`,
 		);
 	});
+
+	if (isEmptyFolder) {
+		await downloadStarter({ repo, getToken, host });
+		existingConfig = await readConfig();
+	}
+	adapter ??= await getProjectAdapter();
 
 	// The editor shows code snippets for the repository's framework.
 	const isTypeBuilderEnabled =
@@ -323,7 +323,11 @@ export default createCommand(config, async ({ values }) => {
 			console.info(`- Open https://${repo}.${host}/builder to preview pages live`);
 			console.info("\nStart building 🚀");
 		}
-	} else if (isStarterRepository) {
+	} else if (
+		(await getPreviews({ repo, getToken, host })).results.some((preview) =>
+			STARTER_PREVIEW_URL.test(preview.url),
+		)
+	) {
 		console.info("\n---");
 		console.info(`\nInitialized Prismic for repository "${repo}".`);
 		console.info(
@@ -390,7 +394,9 @@ async function downloadStarter(config: {
 			throw new CommandError(`The starter project has an invalid file path: ${name}`);
 		}
 		await mkdir(dirname(path), { recursive: true });
-		await writeFile(path, archive.subarray(start, start + size));
+		await writeFile(path, archive.subarray(start, start + size), { flag: "wx" }).catch((error) => {
+			if (error.code !== "EEXIST") throw error;
+		});
 	}
 }
 
