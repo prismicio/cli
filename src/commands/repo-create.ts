@@ -46,7 +46,11 @@ export default createCommand(config, async ({ values }) => {
 
 	const host = await getHost();
 	if (!process.env.CI && !(await getToken())) await reauthenticate({ guest: true });
-	const domain = await createRepo({ name, framework, host });
+	const domain = await createRepo({ name, host });
+	// The editor shows code snippets for the repository's framework.
+	if (framework) {
+		await enableTypeBuilder(framework, { repo: domain, getToken, host, onUnauthorized });
+	}
 
 	console.info(`Repository created: ${domain}`);
 	console.info(`URL: https://${domain}.${host}/`);
@@ -57,19 +61,13 @@ export default createCommand(config, async ({ values }) => {
 	}
 });
 
-export async function createRepo(config: {
-	name?: string;
-	framework?: string;
-	host: string;
-}): Promise<string> {
-	const { name, framework, host } = config;
+export async function createRepo(config: { name?: string; host: string }): Promise<string> {
+	const { name, host } = config;
 
 	const repo = await createRepository({ getToken, host, onUnauthorized });
 	const repoConfig = { repo, getToken, host, onUnauthorized };
 
 	if (name) await setRepositoryName(name, repoConfig);
-	// The editor shows code snippets for the repository's framework.
-	if (framework) await enableTypeBuilder(framework, repoConfig);
 
 	await completeOnboardingSteps(["createPrismicProject"], repoConfig).catch(() => {});
 

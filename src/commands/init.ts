@@ -141,7 +141,6 @@ export default createCommand(config, async ({ values }) => {
 	}
 
 	let repo = (explicitRepo ?? legacySliceMachineConfig?.repositoryName)?.toLowerCase();
-	let isNewRepository = false;
 
 	const host = await getHost();
 	try {
@@ -159,52 +158,32 @@ export default createCommand(config, async ({ values }) => {
 		!existingConfig &&
 		!legacySliceMachineConfig &&
 		(await readdir(process.cwd())).every((name) => name.startsWith("."));
+	const isStarterRepository = !repo || isEmptyFolder;
+
+	let adapter = isEmptyFolder ? undefined : await getProjectAdapter();
+
+	if (!repo) {
+		repo = await createRepo({ name: values["repo-name"], host });
+		console.info(`Created repository: ${repo}`);
+	}
+
 	if (isEmptyFolder) {
-		if (!repo) {
-			repo = await createRepo({ name: values["repo-name"], host });
-			isNewRepository = true;
-			console.info(`Created repository: ${repo}`);
-		}
 		await downloadStarter({ repo, getToken, host });
 		existingConfig = await readConfig();
 	}
+	adapter ??= await getProjectAdapter();
 
-	let connectedRepository: Repository | undefined;
-	if (repo) {
-		connectedRepository = await getRepository({ repo, getToken, host }).catch((error) => {
-			if (!(error instanceof ForbiddenRequestError)) throw error;
-			throw new CommandError(
-				`Repository "${repo}" not found in your account. Check the name or request access to the repository.`,
-			);
-		});
-	}
-
-	let adapter: Adapter;
-	try {
-		adapter = await getAdapter();
-	} catch (error) {
-		if (!(error instanceof NoSupportedFrameworkError || error instanceof MissingPackageJson)) {
-			throw error;
-		}
-		throw new CommandError(`
-			No supported framework found. \`prismic init\` needs a Next.js, Nuxt, or SvelteKit project.
-
-			Do one of the following:
-			  - Run this command inside an existing Next.js, Nuxt, or SvelteKit project.
-			  - Create the project first, then run \`prismic init\` again.
-			  - To create the repository now, run \`prismic repo create --framework <${FRAMEWORKS.join("|")}>\`.
-			    Connect the project later with \`prismic init --repo <domain>\`.
-		`);
-	}
+	const connectedRepository = await getRepository({ repo, getToken, host }).catch((error) => {
+		if (!(error instanceof ForbiddenRequestError)) throw error;
+		throw new CommandError(
+			`Repository "${repo}" not found in your account. Check the name or request access to the repository.`,
+		);
+	});
 
 	// The editor shows code snippets for the repository's framework.
 	const isTypeBuilderEnabled =
-		env.PRISMIC_TYPE_BUILDER_ENABLED ?? connectedRepository?.quotas?.sliceMachineEnabled;
-	if (
-		repo &&
-		connectedRepository &&
-		(!isTypeBuilderEnabled || connectedRepository.framework !== adapter.id)
-	) {
+		env.PRISMIC_TYPE_BUILDER_ENABLED ?? connectedRepository.quotas?.sliceMachineEnabled;
+	if (!isTypeBuilderEnabled || connectedRepository.framework !== adapter.id) {
 		try {
 			await enableTypeBuilder(adapter.id, { repo, getToken, host });
 			if (!isTypeBuilderEnabled)
@@ -220,12 +199,6 @@ export default createCommand(config, async ({ values }) => {
 				`Could not set the repository's framework to ${adapter.id}. Ask a repository administrator to run \`prismic init\`.`,
 			);
 		}
-	}
-
-	if (!repo) {
-		repo = await createRepo({ name: values["repo-name"], framework: adapter.id, host });
-		isNewRepository = true;
-		console.info(`Created repository: ${repo}`);
 	}
 
 	// Create or reconnect prismic.config.json
@@ -300,7 +273,7 @@ export default createCommand(config, async ({ values }) => {
 	]);
 	const diff = diffModels(remote, local);
 
-	if (isExistingProjectHandoff && connectedRepository?.starter) {
+	if (isExistingProjectHandoff && connectedRepository.starter) {
 		if (remote.customTypes.length === 0 && remote.slices.length === 0) {
 			throw new CommandError(
 				`Repository "${repo}" has no starter models. Use a repository created from the starter in the Prismic dashboard.`,
@@ -336,7 +309,7 @@ export default createCommand(config, async ({ values }) => {
 		);
 	}
 
-	if (isExistingProjectHandoff && connectedRepository?.starter) {
+	if (isExistingProjectHandoff && connectedRepository.starter) {
 		await completeStarterHandoff(adapter, connectedRepository.starter, {
 			repo,
 			getToken,
@@ -350,7 +323,7 @@ export default createCommand(config, async ({ values }) => {
 			console.info(`- Open https://${repo}.${host}/builder to preview pages live`);
 			console.info("\nStart building 🚀");
 		}
-	} else if (isNewRepository || isEmptyFolder) {
+	} else if (isStarterRepository) {
 		console.info("\n---");
 		console.info(`\nInitialized Prismic for repository "${repo}".`);
 		console.info(
@@ -368,45 +341,52 @@ export default createCommand(config, async ({ values }) => {
 	if (setupInstructions) console.info(`\n${setupInstructions}`);
 });
 
+async function getProjectAdapter(): Promise<Adapter> {
+	try {
+		return await getAdapter();
+	} catch (error) {
+		if (!(error instanceof NoSupportedFrameworkError || error instanceof MissingPackageJson)) {
+			throw error;
+		}
+		throw new CommandError(`
+			No supported framework found. \`prismic init\` needs a Next.js, Nuxt, or SvelteKit project, or an empty folder.
+
+			Do one of the following:
+			  - Run this command inside an existing Next.js, Nuxt, or SvelteKit project.
+			  - Run this command in an empty folder to start from the Next.js starter project.
+			  - To create the repository now, run \`prismic repo create --framework <${FRAMEWORKS.join("|")}>\`.
+			    Connect the project later with \`prismic init --repo <domain>\`.
+		`);
+	}
+}
+
 async function downloadStarter(config: {
 	repo: string;
 	getToken: typeof getToken;
 	host: string;
 }): Promise<void> {
 	const response = await fetch(await getStarterUrl(config));
-	// Only repositories created from the starter have an archive.
-	if (response.status === 403 || response.status === 404) {
+	if (!response.ok) {
 		throw new CommandError(
 			`Repository "${config.repo}" has no starter project. Run \`prismic init --repo ${config.repo}\` inside a Next.js, Nuxt, or SvelteKit project instead.`,
 		);
 	}
-	if (!response.ok) {
-		throw new CommandError(
-			`Could not download the starter project. Run \`prismic init --repo ${config.repo}\` to try again.`,
-		);
-	}
-	await extractTar(gunzipSync(await response.bytes()), process.cwd());
-}
 
-// Reads regular files from a ustar archive. Folders are created as needed.
-async function extractTar(archive: Uint8Array, directory: string): Promise<void> {
-	const decoder = new TextDecoder();
+	const archive = gunzipSync(await response.arrayBuffer());
 	const readField = (offset: number, length: number) =>
-		decoder.decode(archive.subarray(offset, offset + length)).replace(/\0.*$/s, "");
-
+		archive.toString("utf8", offset, offset + length).replace(/\0.*$/s, "");
 	let offset = 0;
-	while (offset + 512 <= archive.length) {
+	while (offset + 512 <= archive.length && archive[offset] !== 0) {
 		const name = readField(offset, 100);
-		if (!name) break;
-		const size = Number.parseInt(readField(offset + 124, 12).trim() || "0", 8);
-		const type = readField(offset + 156, 1);
 		const prefix = readField(offset + 345, 155);
+		const size = Number.parseInt(readField(offset + 124, 12), 8) || 0;
+		const isFile = ["0", ""].includes(readField(offset + 156, 1));
 		const start = offset + 512;
 		offset = start + Math.ceil(size / 512) * 512;
-		if (type !== "0" && type !== "") continue;
+		if (!isFile) continue;
 
-		const path = resolve(directory, prefix ? `${prefix}/${name}` : name);
-		if (!path.startsWith(directory + sep)) {
+		const path = resolve(prefix ? `${prefix}/${name}` : name);
+		if (!path.startsWith(process.cwd() + sep)) {
 			throw new CommandError(`The starter project has an invalid file path: ${name}`);
 		}
 		await mkdir(dirname(path), { recursive: true });

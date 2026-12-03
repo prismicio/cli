@@ -201,8 +201,7 @@ export async function toggleOnboardingStep(
 }
 
 export async function createRepository(config: Config): Promise<string> {
-	const url = new URL("", getRepositoryServiceUrl(config.host));
-	const { repository } = await request(url, {
+	const { repository } = await request(getRepositoryServiceUrl(config.host), {
 		method: "POST",
 		headers: { Authorization: `Bearer ${await config.getToken()}` },
 		onUnauthorized: config.onUnauthorized,
