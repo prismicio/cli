@@ -1,5 +1,19 @@
 # Changelog
 
+## [1.32.0](https://github.com/prismicio/cli/compare/v1.31.0...v1.32.0) (2026-12-03)
+
+
+### Features
+
+* add experimental mcp command for agents without the MCP server ([#505](https://github.com/prismicio/cli/issues/505)) ([a13f014](https://github.com/prismicio/cli/commit/a13f0142443d820d5a78c9fa0860e1851b1ca06e))
+* **repo:** open a given page with `repo view --web --path`, or print its link for agents ([#526](https://github.com/prismicio/cli/issues/526)) ([42d03b8](https://github.com/prismicio/cli/commit/42d03b85c8d31b31dd9ddf44fd9eeb78f57f3205))
+* **slice:** connect several slices at once and reject unexpected arguments ([#520](https://github.com/prismicio/cli/issues/520)) ([8e82ad1](https://github.com/prismicio/cli/commit/8e82ad152cb47f4ee54a07e831ab0cd9c1392f73))
+
+
+### Bug Fixes
+
+* show Prismic's model errors on push ([#522](https://github.com/prismicio/cli/issues/522)) ([34fc898](https://github.com/prismicio/cli/commit/34fc898cbe856abab6c2f54a91990c79b0ec65df))
+
 ## [1.31.0](https://github.com/prismicio/cli/compare/v1.30.1...v1.31.0) (2026-11-26)
 
 
