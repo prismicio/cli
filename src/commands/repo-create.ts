@@ -1,18 +1,16 @@
 import { FRAMEWORKS, getAdapter } from "../adapters";
 import { getHost, getToken, onUnauthorized, reauthenticate } from "../auth";
-import { detectAgent } from "../lib/ai";
 import { CommandError, createCommand, type CommandConfig } from "../lib/command";
-import { checkIsDomainAvailable, createRepository, upsertLocale } from "../lib/prismic/client";
+import { createRepository, enableTypeBuilder, setRepositoryName } from "../lib/prismic/client";
 import { completeOnboardingSteps } from "../lib/prismic/onboarding";
-
-const MAX_DOMAIN_TRIES = 5;
 
 const config = {
 	name: "prismic repo create",
 	description: `
-		Create a new Prismic repository.
+		Create a new Prismic repository, seeded with the models and pages of a
+		starter project.
 
-		The CLI generates a random domain, shown in the output. The domain cannot
+		Prismic generates a random domain, shown in the output. The domain cannot
 		be chosen or changed. --name sets only the display name, which
 		\`prismic repo set-name\` can change later.
 
@@ -26,7 +24,8 @@ const config = {
 		lang: {
 			type: "string",
 			short: "l",
-			description: "Master locale for the new repository (default: en-us)",
+			description: "Master locale for the new repository",
+			deprecated: "New repositories use the starter's locale, en-us.",
 		},
 		framework: {
 			type: "string",
@@ -38,19 +37,8 @@ const config = {
 
 export default createCommand(config, async ({ values }) => {
 	const adapter = await getAdapter().catch(() => undefined);
-	const { name, lang, framework = adapter?.id } = values;
-	if (!framework) {
-		throw new CommandError(`
-			No supported framework found. The CLI needs a Next.js, Nuxt, or SvelteKit project to work with a repository.
-
-			Do one of the following:
-			  - Run this command inside an existing Next.js, Nuxt, or SvelteKit project.
-			  - Create the project first, then run \`prismic init\` to create and connect a repository.
-			  - Pass --framework <${FRAMEWORKS.join("|")}> to create the repository now.
-			    You still need a compatible project to use it. Connect one later with \`prismic init --repo <domain>\`.
-		`);
-	}
-	if (!FRAMEWORKS.includes(framework)) {
+	const { name, framework = adapter?.id } = values;
+	if (framework && !FRAMEWORKS.includes(framework)) {
 		throw new CommandError(
 			`Unsupported framework "${framework}". Use one of: ${FRAMEWORKS.join(", ")}.`,
 		);
@@ -58,67 +46,32 @@ export default createCommand(config, async ({ values }) => {
 
 	const host = await getHost();
 	if (!process.env.CI && !(await getToken())) await reauthenticate({ guest: true });
-	const domain = await createRepo({ name, lang, framework, host });
+	const domain = await createRepo({ name, framework, host });
 
 	console.info(`Repository created: ${domain}`);
 	console.info(`URL: https://${domain}.${host}/`);
+	if (!adapter) {
+		console.info(
+			`Run \`prismic init --repo ${domain}\` in an empty folder to download its starter project.`,
+		);
+	}
 });
 
 export async function createRepo(config: {
 	name?: string;
-	lang?: string;
-	framework: string;
+	framework?: string;
 	host: string;
 }): Promise<string> {
-	const { name, lang = "en-us", framework, host } = config;
+	const { name, framework, host } = config;
 
-	const domain = await findAvailableDomain(host);
-	if (!domain) {
-		throw new CommandError("Failed to create a repository. Please try again.");
-	}
+	const repo = await createRepository({ getToken, host, onUnauthorized });
+	const repoConfig = { repo, getToken, host, onUnauthorized };
 
-	const agent = detectAgent();
+	if (name) await setRepositoryName(name, repoConfig);
+	// The editor shows code snippets for the repository's framework.
+	if (framework) await enableTypeBuilder(framework, repoConfig);
 
-	await createRepository({
-		domain,
-		name: name ?? domain,
-		framework,
-		agent,
-		getToken,
-		host,
-		onUnauthorized,
-	});
+	await completeOnboardingSteps(["createPrismicProject"], repoConfig).catch(() => {});
 
-	// A new repository has no locale, so set the master locale to make it usable.
-	await upsertLocale(
-		{ id: lang, isMaster: true },
-		{ repo: domain, getToken, host, onUnauthorized },
-	);
-
-	await completeOnboardingSteps(["createPrismicProject"], {
-		repo: domain,
-		getToken,
-		host,
-		onUnauthorized,
-	}).catch(() => {});
-
-	return domain;
-}
-
-async function findAvailableDomain(host: string): Promise<string | undefined> {
-	let domain;
-	for (let i = 0; i < MAX_DOMAIN_TRIES; i++) {
-		const candidate = crypto.randomUUID().replace(/-/g, "").slice(0, 8);
-		const available = await checkIsDomainAvailable({
-			domain: candidate,
-			getToken,
-			host,
-			onUnauthorized,
-		});
-		if (available) {
-			domain = candidate;
-			break;
-		}
-	}
-	return domain;
+	return repo;
 }

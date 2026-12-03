@@ -30,6 +30,12 @@ export async function validateToken(
 	});
 }
 
+// Obelix pull request stages serve every service under a path prefix.
+export function getApiInternalUrl(host: string, service = ""): URL {
+	const stage = process.env.PRISMIC_STAGE;
+	return new URL(`https://api.internal.${host}/${stage ? `${stage}/` : ""}${service}`);
+}
+
 function getAuthServiceUrl(host: string): URL {
 	return new URL(`https://auth.${host}/`);
 }
@@ -117,7 +123,7 @@ export async function getUserRepositories(
 }
 
 function getUserServiceUrl(host: string): URL {
-	return new URL(`https://api.internal.${host}/`);
+	return getApiInternalUrl(host);
 }
 
 const RepositorySchema = z.object({
@@ -194,8 +200,32 @@ export async function toggleOnboardingStep(
 	});
 }
 
+export async function createRepository(config: Config): Promise<string> {
+	const url = new URL("", getRepositoryServiceUrl(config.host));
+	const { repository } = await request(url, {
+		method: "POST",
+		headers: { Authorization: `Bearer ${await config.getToken()}` },
+		onUnauthorized: config.onUnauthorized,
+		schema: z.object({ repository: z.string() }),
+		unknownErrorMessage: "Failed to create repository",
+	});
+	return repository;
+}
+
+export async function getStarterUrl(config: RepositoryConfig): Promise<string> {
+	const url = new URL("starter", getRepositoryServiceUrl(config.host));
+	url.searchParams.set("repository", config.repo);
+	const { url: starterUrl } = await request(url, {
+		headers: await getRepositoryHeaders(config),
+		onUnauthorized: config.onUnauthorized,
+		schema: z.object({ url: z.url() }),
+		unknownErrorMessage: "Failed to load the starter project",
+	});
+	return starterUrl;
+}
+
 function getRepositoryServiceUrl(host: string): URL {
-	return new URL(`https://api.internal.${host}/repository/`);
+	return getApiInternalUrl(host, "repository/");
 }
 
 export type CustomTypesConfig = RepositoryConfig & { releaseId?: string };
@@ -339,7 +369,7 @@ export class UnsupportedFileTypeError extends Error {
 }
 
 function getScreenshotServiceUrl(host: string): URL {
-	return new URL(`https://api.internal.${host}/screenshot/`);
+	return getApiInternalUrl(host, "screenshot/");
 }
 
 const LocaleSchema = z.object({
@@ -400,7 +430,7 @@ export async function deleteLocale(code: string, config: RepositoryConfig): Prom
 }
 
 function getLocaleServiceUrl(host: string): URL {
-	return new URL(`https://api.internal.${host}/locale/`);
+	return getApiInternalUrl(host, "locale/");
 }
 
 const PreviewSchema = z.object({
@@ -876,45 +906,6 @@ export class InvalidRepositoryDomainError extends Error {
 			`Check your repository domain: ${JSON.stringify(repo)}. Pass one repository domain per command, such as "my-repo".`,
 		);
 	}
-}
-
-export async function checkIsDomainAvailable(
-	config: Config & { domain: string },
-): Promise<boolean> {
-	const url = new URL(
-		`app/dashboard/repositories/${encodeURIComponent(config.domain)}/exists`,
-		getDashboardUrl(config.host),
-	);
-	return request(url, {
-		headers: { Authorization: `Bearer ${await config.getToken()}` },
-		onUnauthorized: config.onUnauthorized,
-		schema: z.boolean(),
-	});
-}
-
-export async function createRepository(
-	config: Config & {
-		domain: string;
-		name: string;
-		framework: string;
-		agent: string | undefined;
-	},
-): Promise<void> {
-	const { domain, name, framework, agent, host } = config;
-	const url = new URL("app/dashboard/repositories", getDashboardUrl(host));
-	url.searchParams.set("app", "cli");
-	if (agent) url.searchParams.set("agent", agent);
-	await request(url, {
-		method: "POST",
-		json: { domain, name, framework, plan: "personal" },
-		headers: { Authorization: `Bearer ${await config.getToken()}` },
-		onUnauthorized: config.onUnauthorized,
-		unknownErrorMessage: "Failed to create repository",
-	});
-}
-
-function getDashboardUrl(host: string): URL {
-	return new URL(`https://${host}/`);
 }
 
 const McpToolSchema = z.looseObject({

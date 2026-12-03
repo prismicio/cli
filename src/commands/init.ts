@@ -1,4 +1,6 @@
-import { rm } from "node:fs/promises";
+import { mkdir, readdir, rm, writeFile } from "node:fs/promises";
+import { dirname, resolve, sep } from "node:path";
+import { gunzipSync } from "node:zlib";
 
 import { type Adapter, FRAMEWORKS, getAdapter, NoSupportedFrameworkError } from "../adapters";
 import { getHost, getToken, reauthenticate } from "../auth";
@@ -19,6 +21,7 @@ import {
 	enableTypeBuilder,
 	getPreviews,
 	getRepository,
+	getStarterUrl,
 	getUserProfile,
 	type Repository,
 	setSimulatorUrl,
@@ -47,8 +50,12 @@ const config = {
 	description: `
 		Initialize a new Prismic project by creating a repository and
 		prismic.config.json file. Detects the project framework, installs
-		dependencies, and pulls models from Prismic. The CLI generates a random
+		dependencies, and pulls models from Prismic. Prismic generates a random
 		domain for the new repository. The domain cannot be chosen or changed.
+
+		New repositories are seeded from a starter project. In an empty folder,
+		init downloads the starter project's code. Then run the project and
+		\`prismic connect\` to preview pages and edit models from it.
 
 		Use --repo to connect to an existing repository instead. If a
 		slicemachine.config.json exists, its repository and settings will be
@@ -86,7 +93,8 @@ const config = {
 		lang: {
 			type: "string",
 			short: "l",
-			description: "Master locale for a new repository (default: en-us)",
+			description: "Master locale for a new repository",
+			deprecated: "New repositories use the starter's locale, en-us.",
 		},
 		"no-browser": {
 			type: "boolean",
@@ -101,7 +109,7 @@ const config = {
 
 export default createCommand(config, async ({ values }) => {
 	exclusiveOptions(values, ["repo", "repo-name"]);
-	const { repo: explicitRepo, lang, "no-browser": noBrowser, "no-setup": noSetup } = values;
+	const { repo: explicitRepo, "no-browser": noBrowser, "no-setup": noSetup } = values;
 
 	let existingConfig: Config | undefined;
 	try {
@@ -133,6 +141,7 @@ export default createCommand(config, async ({ values }) => {
 	}
 
 	let repo = (explicitRepo ?? legacySliceMachineConfig?.repositoryName)?.toLowerCase();
+	let isNewRepository = false;
 
 	const host = await getHost();
 	try {
@@ -144,6 +153,20 @@ export default createCommand(config, async ({ values }) => {
 		} else {
 			throw error;
 		}
+	}
+
+	const isEmptyFolder =
+		!existingConfig &&
+		!legacySliceMachineConfig &&
+		(await readdir(process.cwd())).every((name) => name.startsWith("."));
+	if (isEmptyFolder) {
+		if (!repo) {
+			repo = await createRepo({ name: values["repo-name"], host });
+			isNewRepository = true;
+			console.info(`Created repository: ${repo}`);
+		}
+		await downloadStarter({ repo, getToken, host });
+		existingConfig = await readConfig();
 	}
 
 	let connectedRepository: Repository | undefined;
@@ -200,12 +223,8 @@ export default createCommand(config, async ({ values }) => {
 	}
 
 	if (!repo) {
-		repo = await createRepo({
-			name: values["repo-name"],
-			lang,
-			framework: adapter.id,
-			host,
-		});
+		repo = await createRepo({ name: values["repo-name"], framework: adapter.id, host });
+		isNewRepository = true;
 		console.info(`Created repository: ${repo}`);
 	}
 
@@ -331,6 +350,12 @@ export default createCommand(config, async ({ values }) => {
 			console.info(`- Open https://${repo}.${host}/builder to preview pages live`);
 			console.info("\nStart building 🚀");
 		}
+	} else if (isNewRepository || isEmptyFolder) {
+		console.info("\n---");
+		console.info(`\nInitialized Prismic for repository "${repo}".`);
+		console.info(
+			"Start your development server, then run `prismic connect` to preview pages and edit models from this project.",
+		);
 	} else {
 		console.info("\n---");
 		console.info(`\nInitialized Prismic for repository "${repo}".`);
@@ -342,6 +367,52 @@ export default createCommand(config, async ({ values }) => {
 	const setupInstructions = await adapter.getSetupInstructions();
 	if (setupInstructions) console.info(`\n${setupInstructions}`);
 });
+
+async function downloadStarter(config: {
+	repo: string;
+	getToken: typeof getToken;
+	host: string;
+}): Promise<void> {
+	const response = await fetch(await getStarterUrl(config));
+	// Only repositories created from the starter have an archive.
+	if (response.status === 403 || response.status === 404) {
+		throw new CommandError(
+			`Repository "${config.repo}" has no starter project. Run \`prismic init --repo ${config.repo}\` inside a Next.js, Nuxt, or SvelteKit project instead.`,
+		);
+	}
+	if (!response.ok) {
+		throw new CommandError(
+			`Could not download the starter project. Run \`prismic init --repo ${config.repo}\` to try again.`,
+		);
+	}
+	await extractTar(gunzipSync(await response.bytes()), process.cwd());
+}
+
+// Reads regular files from a ustar archive. Folders are created as needed.
+async function extractTar(archive: Uint8Array, directory: string): Promise<void> {
+	const decoder = new TextDecoder();
+	const readField = (offset: number, length: number) =>
+		decoder.decode(archive.subarray(offset, offset + length)).replace(/\0.*$/s, "");
+
+	let offset = 0;
+	while (offset + 512 <= archive.length) {
+		const name = readField(offset, 100);
+		if (!name) break;
+		const size = Number.parseInt(readField(offset + 124, 12).trim() || "0", 8);
+		const type = readField(offset + 156, 1);
+		const prefix = readField(offset + 345, 155);
+		const start = offset + 512;
+		offset = start + Math.ceil(size / 512) * 512;
+		if (type !== "0" && type !== "") continue;
+
+		const path = resolve(directory, prefix ? `${prefix}/${name}` : name);
+		if (!path.startsWith(directory + sep)) {
+			throw new CommandError(`The starter project has an invalid file path: ${name}`);
+		}
+		await mkdir(dirname(path), { recursive: true });
+		await writeFile(path, archive.subarray(start, start + size));
+	}
+}
 
 async function isStarterPackage(starter: NonNullable<Repository["starter"]>): Promise<boolean> {
 	const packageJson = await readPackageJson();

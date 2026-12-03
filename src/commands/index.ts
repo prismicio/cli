@@ -1,5 +1,6 @@
 import { detectAgent } from "../lib/ai";
 import { createCommandRouter } from "../lib/command";
+import connect from "./connect";
 import dev from "./dev";
 import docs from "./docs";
 import env from "./env";
@@ -60,6 +61,10 @@ export default createCommandRouter({
 		init: {
 			handler: init,
 			description: "Initialize a Prismic project",
+		},
+		connect: {
+			handler: connect,
+			description: "Connect a repository to the local development server",
 		},
 		docs: {
 			handler: docs,
