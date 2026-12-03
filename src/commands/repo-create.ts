@@ -18,9 +18,13 @@ const config = {
 		you can try Prismic before signing up. The account is disabled after a couple
 		of days and deleted two weeks later. To keep the repository, claim the
 		account with the link this command prints.
+
+		Use --empty to create a repository with no models, pages, or starter
+		preview.
 	`,
 	options: {
 		name: { type: "string", short: "n", description: "Display name for the repository" },
+		empty: { type: "boolean", description: "Create the repository without starter content" },
 		lang: {
 			type: "string",
 			short: "l",
@@ -37,7 +41,7 @@ const config = {
 
 export default createCommand(config, async ({ values }) => {
 	const adapter = await getAdapter().catch(() => undefined);
-	const { name, framework = adapter?.id } = values;
+	const { name, empty, framework = adapter?.id } = values;
 	if (framework && !FRAMEWORKS.includes(framework)) {
 		throw new CommandError(
 			`Unsupported framework "${framework}". Use one of: ${FRAMEWORKS.join(", ")}.`,
@@ -46,7 +50,7 @@ export default createCommand(config, async ({ values }) => {
 
 	const host = await getHost();
 	if (!process.env.CI && !(await getToken())) await reauthenticate({ guest: true });
-	const domain = await createRepo({ name, host });
+	const domain = await createRepo({ name, empty, host });
 	// The editor shows code snippets for the repository's framework.
 	if (framework) {
 		await enableTypeBuilder(framework, { repo: domain, getToken, host, onUnauthorized });
@@ -54,17 +58,21 @@ export default createCommand(config, async ({ values }) => {
 
 	console.info(`Repository created: ${domain}`);
 	console.info(`URL: https://${domain}.${host}/`);
-	if (!adapter) {
+	if (!adapter && !empty) {
 		console.info(
 			`Run \`prismic init --repo ${domain}\` in an empty folder to download its starter project.`,
 		);
 	}
 });
 
-export async function createRepo(config: { name?: string; host: string }): Promise<string> {
-	const { name, host } = config;
+export async function createRepo(config: {
+	name?: string;
+	empty?: boolean;
+	host: string;
+}): Promise<string> {
+	const { name, empty, host } = config;
 
-	const repo = await createRepository({ getToken, host, onUnauthorized });
+	const repo = await createRepository({ empty, getToken, host, onUnauthorized });
 	const repoConfig = { repo, getToken, host, onUnauthorized };
 
 	if (name) await setRepositoryName(name, repoConfig);

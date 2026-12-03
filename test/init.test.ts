@@ -82,7 +82,7 @@ it("creates a repo if --repo is not provided and no legacy config exists", async
 	expect(exitCode, stderr).toBe(0);
 	expect(stdout).toContain("Created repository:");
 	expect(stdout).toContain("Initialized Prismic for repository");
-	expect(stdout).toContain("run `prismic connect`");
+	expect(stdout).toContain(`open https://${name}.${host}/builder`);
 
 	const configRaw = await readFile(new URL("prismic.config.json", project), "utf-8");
 	const config = JSON.parse(configRaw);
@@ -90,6 +90,12 @@ it("creates a repo if --repo is not provided and no legacy config exists", async
 
 	// The repository is seeded, so the starter's models are pulled.
 	await expect(readLocalCustomType(project, "page")).resolves.toMatchObject({ id: "page" });
+
+	const repository = await getRepository({ repo: name, token, host });
+	expect(repository.simulatorUrl).toBe("http://localhost:3000/slice-simulator");
+
+	const previews = await getPreviews({ repo: name, token, host });
+	expect(previews.map((p) => p.url)).toEqual(["http://localhost:3000/api/preview"]);
 }, 60_000);
 
 it("downloads the starter project in an empty folder", async ({
@@ -109,7 +115,7 @@ it("downloads the starter project in an empty folder", async ({
 	const name = stdout.match(/^Created repository: ([a-z0-9-]+)$/m)?.[1];
 	if (name) onTestFinished(() => deleteRepository(name, { token, password, host }));
 	expect(exitCode, stderr).toBe(0);
-	expect(stdout).toContain("run `prismic connect`");
+	expect(stdout).toContain(`open https://${name}.${host}/builder`);
 
 	const packageJson = JSON.parse(await readFile(new URL("package.json", folder), "utf-8"));
 	expect(packageJson.dependencies).toHaveProperty("next");
@@ -192,6 +198,34 @@ it("preserves existing preview config", async ({
 
 	const previews = await getPreviews({ repo: name, token, host });
 	expect(previews.map((p) => p.label)).toEqual(["Staging"]);
+}, 60_000);
+
+it("points a repository on the starter preview at the local server", async ({
+	expect,
+	project,
+	prismic,
+	token,
+	password,
+	host,
+	onTestFinished,
+}) => {
+	const name = `cli-test-${crypto.randomUUID().slice(0, 8)}`;
+	onTestFinished(() => deleteRepository(name, { token, password, host }));
+	await createRepository(name, { token, host });
+	const starter = "https://prismic-starter-next-1a2b3c4d.vercel.app";
+	await setSimulatorUrl(`${starter}/slice-simulator`, { repo: name, token, host });
+	await addPreview(`${starter}/api/preview`, "Starter preview", { repo: name, token, host });
+
+	await rm(new URL("prismic.config.json", project));
+	const { stdout, stderr, exitCode } = await prismic("init", ["--repo", name, "--no-setup"]);
+	expect(exitCode, stderr).toBe(0);
+	expect(stdout).toContain(`open https://${name}.${host}/builder`);
+
+	const repository = await getRepository({ repo: name, token, host });
+	expect(repository.simulatorUrl).toBe("http://localhost:3000/slice-simulator");
+
+	const previews = await getPreviews({ repo: name, token, host });
+	expect(previews.map((p) => p.url)).toEqual(["http://localhost:3000/api/preview"]);
 }, 60_000);
 
 it("initializes a project with --repo when logged in", async ({

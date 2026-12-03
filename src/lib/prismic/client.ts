@@ -3,6 +3,7 @@ import { createHash } from "node:crypto";
 import type { DynamicCustomTypeModel, SharedSliceModel } from "@prismicio/types-internal";
 import * as z from "zod/mini";
 
+import { env } from "../../env";
 import { BadRequestError, request, UnknownRequestError, type RequestOptions } from "../request";
 import { appendTrailingSlash, isSubdomain } from "../url";
 
@@ -32,8 +33,8 @@ export async function validateToken(
 
 // Obelix pull request stages serve every service under a path prefix.
 export function getApiInternalUrl(host: string, service = ""): URL {
-	const stage = process.env.PRISMIC_STAGE;
-	return new URL(`https://api.internal.${host}/${stage ? `${stage}/` : ""}${service}`);
+	const stage = env.PRISMIC_STAGE ? `${env.PRISMIC_STAGE}/` : "";
+	return new URL(`https://api.internal.${host}/${stage}${service}`);
 }
 
 function getAuthServiceUrl(host: string): URL {
@@ -200,10 +201,14 @@ export async function toggleOnboardingStep(
 	});
 }
 
-export async function createRepository(config: Config): Promise<string> {
+export async function createRepository(config: Config & { empty?: boolean }): Promise<string> {
 	const { repository } = await request(getRepositoryServiceUrl(config.host), {
 		method: "POST",
-		headers: { Authorization: `Bearer ${await config.getToken()}` },
+		json: { empty: config.empty },
+		headers: {
+			Authorization: `Bearer ${await config.getToken()}`,
+			"X-Prismic-Source-Usecase": "cli",
+		},
 		onUnauthorized: config.onUnauthorized,
 		schema: z.object({ repository: z.string() }),
 		unknownErrorMessage: "Failed to create repository",

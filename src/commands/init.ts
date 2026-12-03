@@ -7,6 +7,7 @@ import { getHost, getToken, reauthenticate } from "../auth";
 import { DEFAULT_PRISMIC_HOST, env } from "../env";
 import { CommandError, createCommand, exclusiveOptions, type CommandConfig } from "../lib/command";
 import {
+	findPackageJson,
 	getInstallCommand,
 	getMajorDependencyUpdates,
 	installDependencies,
@@ -27,7 +28,6 @@ import {
 } from "../lib/prismic/client";
 import { diffModels, getLegacySlices, getRemoteModels } from "../lib/prismic/models";
 import { completeOnboardingSteps } from "../lib/prismic/onboarding";
-import { getStarterOrigin } from "../lib/prismic/starter";
 import { ForbiddenRequestError, UnauthorizedRequestError } from "../lib/request";
 import { sentryCaptureError } from "../lib/sentry";
 import { dedent } from "../lib/string";
@@ -54,8 +54,8 @@ const config = {
 		domain for the new repository. The domain cannot be chosen or changed.
 
 		New repositories are seeded from a starter project. In an empty folder,
-		init downloads the starter project's code. Then run the project and
-		\`prismic connect\` to preview pages and edit models from it.
+		init downloads the starter project's code. Init points the repository's
+		previews and slice simulator at the local development server.
 
 		Use --repo to connect to an existing repository instead. If a
 		slicemachine.config.json exists, its repository and settings will be
@@ -157,7 +157,11 @@ export default createCommand(config, async ({ values }) => {
 	const isEmptyFolder =
 		!existingConfig &&
 		!legacySliceMachineConfig &&
-		(await readdir(process.cwd())).every((name) => name.startsWith("."));
+		(await readdir(process.cwd())).every((name) => name.startsWith(".")) &&
+		(await findPackageJson().then(
+			() => false,
+			() => true,
+		));
 
 	let adapter = isEmptyFolder ? undefined : await getProjectAdapter();
 
@@ -173,8 +177,17 @@ export default createCommand(config, async ({ values }) => {
 		);
 	});
 
+	const { results: previews } = await getPreviews({ repo, getToken, host });
+	const starterPreviews = previews.filter((preview) => getStarterOrigin(preview.url));
+
 	if (isEmptyFolder) {
-		await downloadStarter({ repo, getToken, host });
+		const origin = starterPreviews[0] && getStarterOrigin(starterPreviews[0].url);
+		if (!origin) {
+			throw new CommandError(
+				`Repository "${repo}" has no starter project. Run \`prismic init --repo ${repo}\` inside a Next.js, Nuxt, or SvelteKit project instead.`,
+			);
+		}
+		await downloadStarter(origin, repo);
 		existingConfig = await readConfig();
 	}
 	adapter ??= await getProjectAdapter();
@@ -239,6 +252,14 @@ export default createCommand(config, async ({ values }) => {
 			await removeDependencies(sliceMachinePackages);
 		}
 		console.info("Migrated slicemachine.config.json to prismic.config.json");
+	}
+
+	// initProject adds the local preview once the starter previews are gone.
+	if (starterPreviews.length > 0) {
+		await setSimulatorUrl(adapter.localSimulatorUrl, { repo, getToken, host });
+		await Promise.all(
+			starterPreviews.map((preview) => deletePreview(preview.id, { repo, getToken, host })),
+		);
 	}
 
 	// Install dependencies and create framework files
@@ -322,15 +343,11 @@ export default createCommand(config, async ({ values }) => {
 			console.info(`- Open https://${repo}.${host}/builder to preview pages live`);
 			console.info("\nStart building 🚀");
 		}
-	} else if (
-		(await getPreviews({ repo, getToken, host })).results.some((preview) =>
-			getStarterOrigin(preview.url),
-		)
-	) {
+	} else if (starterPreviews.length > 0) {
 		console.info("\n---");
 		console.info(`\nInitialized Prismic for repository "${repo}".`);
 		console.info(
-			"Start your development server, then run `prismic connect` to preview pages and edit models from this project.",
+			`Run \`npm run dev\`, then open https://${repo}.${host}/builder to preview pages and edit models.`,
 		);
 	} else {
 		console.info("\n---");
@@ -343,6 +360,10 @@ export default createCommand(config, async ({ values }) => {
 	const setupInstructions = await adapter.getSetupInstructions();
 	if (setupInstructions) console.info(`\n${setupInstructions}`);
 });
+
+function getStarterOrigin(previewUrl: string): string | undefined {
+	return /^(https:\/\/prismic-starter-next-[0-9a-f]+\.vercel\.app)\//.exec(previewUrl)?.[1];
+}
 
 async function getProjectAdapter(): Promise<Adapter> {
 	try {
@@ -363,22 +384,11 @@ async function getProjectAdapter(): Promise<Adapter> {
 	}
 }
 
-async function downloadStarter(config: {
-	repo: string;
-	getToken: typeof getToken;
-	host: string;
-}): Promise<void> {
-	const { results: previews } = await getPreviews(config);
-	const origin = previews.map((preview) => getStarterOrigin(preview.url)).find(Boolean);
-	if (!origin) {
-		throw new CommandError(
-			`Repository "${config.repo}" has no starter project. Run \`prismic init --repo ${config.repo}\` inside a Next.js, Nuxt, or SvelteKit project instead.`,
-		);
-	}
+async function downloadStarter(origin: string, repo: string): Promise<void> {
 	const response = await fetch(`${origin}/starter.tar.gz`);
 	if (!response.ok) {
 		throw new CommandError(
-			`Could not download the starter project from ${origin}. Run \`prismic init --repo ${config.repo}\` to try again.`,
+			`Could not download the starter project from ${origin}. Run \`prismic init --repo ${repo}\` to try again.`,
 		);
 	}
 

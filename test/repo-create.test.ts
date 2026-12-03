@@ -1,7 +1,13 @@
 import { fileURLToPath } from "node:url";
 
 import { captureOutput, it, waitForLoginPrompt } from "./it";
-import { deleteRepository, getCustomTypes, getMCPActivationStatus, getRepository } from "./prismic";
+import {
+	deleteRepository,
+	getCustomTypes,
+	getMCPActivationStatus,
+	getPreviews,
+	getRepository,
+} from "./prismic";
 
 it("supports --help", async ({ expect, prismic }) => {
 	const { stdout, stderr, exitCode } = await prismic("repo", ["create", "--help"]);
@@ -33,6 +39,30 @@ it("creates a repository seeded from the starter", async ({
 
 	const customTypes = await getCustomTypes({ repo: domain!, token, host });
 	expect(customTypes.map((customType) => customType.id)).toContain("page");
+});
+
+it("creates an empty repository with --empty", async ({
+	expect,
+	prismic,
+	home,
+	token,
+	host,
+	password,
+	onTestFinished,
+}) => {
+	const { stdout, stderr, exitCode } = await prismic("repo", ["create", "--empty"], {
+		nodeOptions: { cwd: fileURLToPath(home) },
+	});
+	expect(exitCode, stderr).toBe(0);
+
+	const domain = stdout.match(/Repository created: (\S+)/)?.[1];
+	expect(domain).toBeDefined();
+
+	onTestFinished(() => deleteRepository(domain!, { token, password, host }));
+
+	expect(stdout).not.toContain("prismic init --repo");
+	await expect(getCustomTypes({ repo: domain!, token, host })).resolves.toEqual([]);
+	await expect(getPreviews({ repo: domain!, token, host })).resolves.toEqual([]);
 });
 
 it("creates a repository outside a project", async ({
