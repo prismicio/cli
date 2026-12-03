@@ -2,8 +2,7 @@ import { getActiveRepositoryName, getAdapter } from "../adapters";
 import { getHost, getToken, onUnauthorized } from "../auth";
 import { CommandError, createCommand, type CommandConfig } from "../lib/command";
 import { addPreview, deletePreview, getPreviews, setSimulatorUrl } from "../lib/prismic/client";
-
-export const STARTER_PREVIEW_URL = /^https:\/\/prismic-starter-next-[^/]+\.vercel\.app\//;
+import { getStarterOrigin } from "../lib/prismic/starter";
 
 const config = {
 	name: "prismic connect",
@@ -47,7 +46,7 @@ export default createCommand(config, async ({ values }) => {
 	}
 	await Promise.all(
 		previews
-			.filter((preview) => STARTER_PREVIEW_URL.test(preview.url))
+			.filter((preview) => getStarterOrigin(preview.url))
 			.map((preview) => deletePreview(preview.id, clientConfig)),
 	);
 

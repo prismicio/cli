@@ -21,13 +21,13 @@ import {
 	enableTypeBuilder,
 	getPreviews,
 	getRepository,
-	getStarterUrl,
 	getUserProfile,
 	type Repository,
 	setSimulatorUrl,
 } from "../lib/prismic/client";
 import { diffModels, getLegacySlices, getRemoteModels } from "../lib/prismic/models";
 import { completeOnboardingSteps } from "../lib/prismic/onboarding";
+import { getStarterOrigin } from "../lib/prismic/starter";
 import { ForbiddenRequestError, UnauthorizedRequestError } from "../lib/request";
 import { sentryCaptureError } from "../lib/sentry";
 import { dedent } from "../lib/string";
@@ -43,7 +43,6 @@ import {
 	UnknownProjectRootError,
 	updateConfig,
 } from "../project";
-import { STARTER_PREVIEW_URL } from "./connect";
 import { createRepo } from "./repo-create";
 
 const config = {
@@ -325,7 +324,7 @@ export default createCommand(config, async ({ values }) => {
 		}
 	} else if (
 		(await getPreviews({ repo, getToken, host })).results.some((preview) =>
-			STARTER_PREVIEW_URL.test(preview.url),
+			getStarterOrigin(preview.url),
 		)
 	) {
 		console.info("\n---");
@@ -369,10 +368,17 @@ async function downloadStarter(config: {
 	getToken: typeof getToken;
 	host: string;
 }): Promise<void> {
-	const response = await fetch(await getStarterUrl(config));
-	if (!response.ok) {
+	const { results: previews } = await getPreviews(config);
+	const origin = previews.map((preview) => getStarterOrigin(preview.url)).find(Boolean);
+	if (!origin) {
 		throw new CommandError(
 			`Repository "${config.repo}" has no starter project. Run \`prismic init --repo ${config.repo}\` inside a Next.js, Nuxt, or SvelteKit project instead.`,
+		);
+	}
+	const response = await fetch(`${origin}/starter.tar.gz`);
+	if (!response.ok) {
+		throw new CommandError(
+			`Could not download the starter project from ${origin}. Run \`prismic init --repo ${config.repo}\` to try again.`,
 		);
 	}
 

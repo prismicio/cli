@@ -211,18 +211,6 @@ export async function createRepository(config: Config): Promise<string> {
 	return repository;
 }
 
-export async function getStarterUrl(config: RepositoryConfig): Promise<string> {
-	const url = new URL("starter", getRepositoryServiceUrl(config.host));
-	url.searchParams.set("repository", config.repo);
-	const { url: starterUrl } = await request(url, {
-		headers: await getRepositoryHeaders(config),
-		onUnauthorized: config.onUnauthorized,
-		schema: z.object({ url: z.url() }),
-		unknownErrorMessage: "Failed to load the starter project",
-	});
-	return starterUrl;
-}
-
 function getRepositoryServiceUrl(host: string): URL {
 	return getApiInternalUrl(host, "repository/");
 }
