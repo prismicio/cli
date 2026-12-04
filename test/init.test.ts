@@ -163,6 +163,29 @@ it("fails in an empty folder when the repository has no starter", async ({
 	expect(stderr).toContain(`Repository "${repo}" has no starter to download`);
 });
 
+it("does not download an Instant Start starter in an empty folder", async ({
+	expect,
+	home,
+	prismic,
+	token,
+	host,
+	password,
+}) => {
+	const repo = await createInstantStartRepository({ token, host });
+	try {
+		const folder = new URL("empty/", home);
+		await mkdir(folder);
+		const { stderr, exitCode } = await prismic("init", ["--repo", repo, "--no-setup"], {
+			nodeOptions: { cwd: fileURLToPath(folder) },
+		});
+		expect(exitCode).toBe(1);
+		expect(stderr).toContain("No supported framework found");
+		await expect(access(new URL("package.json", folder))).rejects.toThrow();
+	} finally {
+		await deleteRepository(repo, { token, password, host });
+	}
+}, 120_000);
+
 it("creates a repo with a display name from --repo-name", async ({
 	expect,
 	project,

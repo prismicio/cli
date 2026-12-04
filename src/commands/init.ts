@@ -45,6 +45,8 @@ import {
 } from "../project";
 import { createRepo } from "./repo-create";
 
+const INSTANT_START_STARTER_ID = "prismicio-community/instant-start-nextjs";
+
 const config = {
 	name: "prismic init",
 	description: `
@@ -177,18 +179,12 @@ export default createCommand(config, async ({ values }) => {
 	});
 
 	const { starter } = connectedRepository;
-	const starterPreviews = starter
-		? (await getPreviews({ repo, getToken, host })).results.filter((preview) =>
-				preview.url.startsWith(starter.deploymentUrl),
-			)
-		: [];
-
-	if (isEmptyFolder) {
-		if (!starter) {
-			throw new CommandError(
-				`Repository "${repo}" has no starter to download. Run \`prismic init --repo ${repo}\` inside the project that holds its code.`,
-			);
-		}
+	if (isEmptyFolder && !starter) {
+		throw new CommandError(
+			`Repository "${repo}" has no starter to download. Run \`prismic init --repo ${repo}\` inside the project that holds its code.`,
+		);
+	}
+	if (isEmptyFolder && starter?.id === INSTANT_START_STARTER_ID) {
 		await downloadStarter(starter.deploymentUrl, repo);
 		existingConfig = await readConfig();
 	}
@@ -254,14 +250,6 @@ export default createCommand(config, async ({ values }) => {
 			await removeDependencies(sliceMachinePackages);
 		}
 		console.info("Migrated slicemachine.config.json to prismic.config.json");
-	}
-
-	// initProject adds the local preview once the starter previews are gone.
-	if (starterPreviews.length > 0) {
-		await setSimulatorUrl(adapter.localSimulatorUrl, { repo, getToken, host });
-		await Promise.all(
-			starterPreviews.map((preview) => deletePreview(preview.id, { repo, getToken, host })),
-		);
 	}
 
 	// Install dependencies and create framework files
@@ -345,7 +333,9 @@ export default createCommand(config, async ({ values }) => {
 			console.info(`- Open https://${repo}.${host}/builder to preview pages live`);
 			console.info("\nStart building 🚀");
 		}
-	} else if (starterPreviews.length > 0) {
+	} else if (starter?.id === INSTANT_START_STARTER_ID) {
+		await completeStarterHandoff(adapter, starter, { repo, getToken, host });
+
 		console.info("\n---");
 		console.info(`\nInitialized Prismic for repository "${repo}".`);
 		console.info(
@@ -422,7 +412,7 @@ async function completeStarterHandoff(
 		const { results: previews } = await getPreviews(config);
 		await Promise.all(
 			previews
-				.filter((preview) => preview.label === "Starter Preview")
+				.filter((preview) => preview.url.startsWith(starter.deploymentUrl))
 				.map((preview) => deletePreview(preview.id, config)),
 		);
 		const hasDevelopmentPreview = previews.some(
