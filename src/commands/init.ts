@@ -1,6 +1,7 @@
 import { mkdir, readdir, rm, writeFile } from "node:fs/promises";
-import { dirname, resolve, sep } from "node:path";
-import { gunzipSync } from "node:zlib";
+import { dirname, isAbsolute } from "node:path";
+
+import * as z from "zod/mini";
 
 import { type Adapter, FRAMEWORKS, getAdapter, NoSupportedFrameworkError } from "../adapters";
 import { getHost, getToken, reauthenticate } from "../auth";
@@ -27,7 +28,7 @@ import {
 } from "../lib/prismic/client";
 import { diffModels, getLegacySlices, getRemoteModels } from "../lib/prismic/models";
 import { completeOnboardingSteps } from "../lib/prismic/onboarding";
-import { ForbiddenRequestError, UnauthorizedRequestError } from "../lib/request";
+import { ForbiddenRequestError, request, UnauthorizedRequestError } from "../lib/request";
 import { sentryCaptureError } from "../lib/sentry";
 import { dedent } from "../lib/string";
 import {
@@ -175,17 +176,20 @@ export default createCommand(config, async ({ values }) => {
 		);
 	});
 
-	const { results: previews } = await getPreviews({ repo, getToken, host });
-	const starterPreviews = previews.filter((preview) => getStarterSha(preview.url));
+	const { starter } = connectedRepository;
+	const starterPreviews = starter
+		? (await getPreviews({ repo, getToken, host })).results.filter((preview) =>
+				preview.url.startsWith(starter.deploymentUrl),
+			)
+		: [];
 
 	if (isEmptyFolder) {
-		const sha = starterPreviews[0] && getStarterSha(starterPreviews[0].url);
-		if (!sha) {
+		if (!starter) {
 			throw new CommandError(
-				`Repository "${repo}" has no starter to download: it is empty, or its starter was already set up. Run \`prismic init --repo ${repo}\` inside the project that holds its code.`,
+				`Repository "${repo}" has no starter to download. Run \`prismic init --repo ${repo}\` inside the project that holds its code.`,
 			);
 		}
-		await downloadStarter(sha, repo);
+		await downloadStarter(starter.deploymentUrl, repo);
 		existingConfig = await readConfig();
 	}
 	adapter ??= await getProjectAdapter();
@@ -359,10 +363,6 @@ export default createCommand(config, async ({ values }) => {
 	if (setupInstructions) console.info(`\n${setupInstructions}`);
 });
 
-function getStarterSha(previewUrl: string): string | undefined {
-	return /^https:\/\/instant-start-nextjs-([0-9a-f]+)\.vercel\.app\//.exec(previewUrl)?.[1];
-}
-
 async function getProjectAdapter(): Promise<Adapter> {
 	try {
 		return await getAdapter();
@@ -382,55 +382,26 @@ async function getProjectAdapter(): Promise<Adapter> {
 	}
 }
 
-async function downloadStarter(sha: string, repo: string): Promise<void> {
-	const starterRepository = "prismicio-community/instant-start-nextjs";
-	// GitHub serves a fork's commits from the parent's URLs, so only a commit on main is trusted.
-	const comparison = await fetch(
-		`https://api.github.com/repos/${starterRepository}/compare/${sha}...main`,
-	).catch(() => undefined);
-	const { status } = comparison?.ok ? await comparison.json() : {};
-	if (status !== "identical" && status !== "behind") {
+async function downloadStarter(deploymentUrl: string, repo: string): Promise<void> {
+	const url = new URL("/starter.json", deploymentUrl);
+	const { files } = await request(url, {
+		schema: z.object({ files: z.record(z.string(), z.string()) }),
+	}).catch(() => {
 		throw new CommandError(
-			`Could not verify that starter commit ${sha} is on the main branch of ${starterRepository}. Run \`prismic init --repo ${repo}\` to try again.`,
+			`Could not download the starter project from ${url}. Run \`prismic init --repo ${repo}\` to try again.`,
 		);
+	});
+
+	const invalidPath = Object.keys(files).find(
+		(path) => isAbsolute(path) || path.split(/[/\\]/).includes(".."),
+	);
+	if (invalidPath) {
+		throw new CommandError(`The starter project has an invalid file path: ${invalidPath}`);
 	}
 
-	const response = await fetch(
-		`https://codeload.github.com/${starterRepository}/tar.gz/${sha}`,
-	).catch(() => undefined);
-	if (!response?.ok) {
-		throw new CommandError(
-			`Could not download the starter project from ${starterRepository}. Run \`prismic init --repo ${repo}\` to try again.`,
-		);
-	}
-
-	const archive = gunzipSync(await response.arrayBuffer());
-	const readField = (offset: number, length: number) =>
-		archive.toString("utf8", offset, offset + length).replace(/\0.*$/s, "");
-	let offset = 0;
-	let longName: string | undefined;
-	while (offset + 512 <= archive.length && archive[offset] !== 0) {
-		const name = readField(offset, 100);
-		const prefix = readField(offset + 345, 155);
-		const size = Number.parseInt(readField(offset + 124, 12), 8) || 0;
-		const type = readField(offset + 156, 1);
-		const start = offset + 512;
-		offset = start + Math.ceil(size / 512) * 512;
-
-		// GNU and pax archives store names longer than the header fields in an entry before the file.
-		if (type === "L") longName = readField(start, size);
-		if (type === "x") longName = /^\d+ path=(.*)$/m.exec(readField(start, size))?.[1];
-		if (type === "L" || type === "x") continue;
-		const fileName = (longName ?? (prefix ? `${prefix}/${name}` : name)).replace(/^[^/]*\//, "");
-		longName = undefined;
-		if (!["0", ""].includes(type)) continue;
-
-		const path = resolve(fileName);
-		if (!path.startsWith(process.cwd() + sep)) {
-			throw new CommandError(`The starter project has an invalid file path: ${fileName}`);
-		}
+	for (const [path, content] of Object.entries(files)) {
 		await mkdir(dirname(path), { recursive: true });
-		await writeFile(path, archive.subarray(start, start + size), { flag: "wx" }).catch((error) => {
+		await writeFile(path, content, { flag: "wx" }).catch((error) => {
 			if (error.code !== "EEXIST") throw error;
 		});
 	}

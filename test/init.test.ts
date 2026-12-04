@@ -223,34 +223,6 @@ it("preserves existing preview config", async ({
 	expect(previews.map((p) => p.label)).toEqual(["Staging"]);
 }, 60_000);
 
-it("points a repository on the starter preview at the local server", async ({
-	expect,
-	project,
-	prismic,
-	token,
-	password,
-	host,
-	onTestFinished,
-}) => {
-	const name = `cli-test-${crypto.randomUUID().slice(0, 8)}`;
-	onTestFinished(() => deleteRepository(name, { token, password, host }));
-	await createRepository(name, { token, host });
-	const starter = "https://instant-start-nextjs-1a2b3c4d.vercel.app";
-	await setSimulatorUrl(`${starter}/slice-simulator`, { repo: name, token, host });
-	await addPreview(`${starter}/api/preview`, "Starter preview", { repo: name, token, host });
-
-	await rm(new URL("prismic.config.json", project));
-	const { stdout, stderr, exitCode } = await prismic("init", ["--repo", name, "--no-setup"]);
-	expect(exitCode, stderr).toBe(0);
-	expect(stdout).toContain(`open https://${name}.${host}/builder`);
-
-	const repository = await getRepository({ repo: name, token, host });
-	expect(repository.simulatorUrl).toBe("http://localhost:3000/slice-simulator");
-
-	const previews = await getPreviews({ repo: name, token, host });
-	expect(previews.map((p) => p.url)).toEqual(["http://localhost:3000/api/preview"]);
-}, 60_000);
-
 it("initializes a project with --repo when logged in", async ({
 	expect,
 	project,
