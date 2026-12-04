@@ -995,7 +995,8 @@ export class McpError extends Error {
 }
 
 function getMcpServiceUrl(host: string): URL {
-	return new URL(`https://mcp.${host}/mcp`);
+	const subdomain = env.PRISMIC_STAGE ? `${env.PRISMIC_STAGE}-mcp` : "mcp";
+	return new URL(`https://${subdomain}.${host}/mcp`);
 }
 
 // Documentation is only published at prismic.io; the host option exists for
