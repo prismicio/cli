@@ -98,6 +98,29 @@ it("creates a repo if --repo is not provided and no legacy config exists", async
 	expect(previews.map((p) => p.url)).toEqual(["http://localhost:3000/api/preview"]);
 }, 60_000);
 
+it("creates an empty repo with --empty", async ({
+	expect,
+	project,
+	prismic,
+	token,
+	host,
+	password,
+	onTestFinished,
+}) => {
+	await rm(new URL("prismic.config.json", project));
+	const { stderr, exitCode, stdout } = await prismic("init", ["--empty", "--no-setup"]);
+	const name = stdout.match(/^Created repository: ([a-z0-9-]+)$/m)?.[1];
+	if (!name) throw new Error(`Could not find created repository name in output:\n${stdout}`);
+	onTestFinished(() => deleteRepository(name, { token, password, host }));
+
+	expect(exitCode, stderr).toBe(0);
+	expect(stdout).toContain("Run `prismic type create <name>` to create a content type.");
+	await expect(getCustomTypes({ repo: name, token, host })).resolves.toEqual([]);
+
+	const previews = await getPreviews({ repo: name, token, host });
+	expect(previews.map((p) => p.url)).toEqual(["http://localhost:3000/api/preview"]);
+}, 60_000);
+
 it("downloads the starter project in an empty folder", async ({
 	expect,
 	home,

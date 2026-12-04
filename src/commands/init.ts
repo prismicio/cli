@@ -54,7 +54,9 @@ const config = {
 
 		New repositories are seeded from a starter project. In an empty folder,
 		init downloads the starter project's code. Init points the repository's
-		previews and slice simulator at the local development server.
+		previews and slice simulator at the local development server. Use
+		--empty to create a repository with no models, pages, or starter
+		preview.
 
 		Use --repo to connect to an existing repository instead. If a
 		slicemachine.config.json exists, its repository and settings will be
@@ -89,6 +91,7 @@ const config = {
 			type: "string",
 			description: "Display name for the new repository (its domain is generated)",
 		},
+		empty: { type: "boolean", description: "Create the repository without starter content" },
 		lang: {
 			type: "string",
 			short: "l",
@@ -161,7 +164,7 @@ export default createCommand(config, async ({ values }) => {
 	let adapter = isEmptyFolder ? undefined : await getProjectAdapter();
 
 	if (!repo) {
-		repo = await createRepo({ name: values["repo-name"], host });
+		repo = await createRepo({ name: values["repo-name"], empty: values.empty, host });
 		console.info(`Created repository: ${repo}`);
 	}
 
