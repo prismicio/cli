@@ -373,8 +373,10 @@ async function getProjectAdapter(): Promise<Adapter> {
 }
 
 async function downloadStarter(deploymentUrl: string, repo: string): Promise<void> {
-	const url = new URL("/files.json", deploymentUrl);
-	const files = await request(url, { schema: z.record(z.string(), z.string()) }).catch(() => {
+	const url = new URL("/starter.json", deploymentUrl);
+	const { files } = await request(url, {
+		schema: z.object({ files: z.record(z.string(), z.string()) }),
+	}).catch(() => {
 		throw new CommandError(
 			`Could not download the starter project from ${url}. Run \`prismic init --repo ${repo}\` to try again.`,
 		);
