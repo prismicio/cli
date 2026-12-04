@@ -176,16 +176,16 @@ export default createCommand(config, async ({ values }) => {
 	});
 
 	const { results: previews } = await getPreviews({ repo, getToken, host });
-	const starterPreviews = previews.filter((preview) => getStarterOrigin(preview.url));
+	const starterPreviews = previews.filter((preview) => getStarterSha(preview.url));
 
 	if (isEmptyFolder) {
-		const origin = starterPreviews[0] && getStarterOrigin(starterPreviews[0].url);
-		if (!origin) {
+		const sha = starterPreviews[0] && getStarterSha(starterPreviews[0].url);
+		if (!sha) {
 			throw new CommandError(
 				`Repository "${repo}" has no starter to download: it is empty, or its starter was already set up. Run \`prismic init --repo ${repo}\` inside the project that holds its code.`,
 			);
 		}
-		await downloadStarter(origin, repo);
+		await downloadStarter(sha, repo);
 		existingConfig = await readConfig();
 	}
 	adapter ??= await getProjectAdapter();
@@ -359,8 +359,8 @@ export default createCommand(config, async ({ values }) => {
 	if (setupInstructions) console.info(`\n${setupInstructions}`);
 });
 
-function getStarterOrigin(previewUrl: string): string | undefined {
-	return /^(https:\/\/prismic-starter-next-[0-9a-f]+\.vercel\.app)\//.exec(previewUrl)?.[1];
+function getStarterSha(previewUrl: string): string | undefined {
+	return /^https:\/\/instant-start-nextjs-([0-9a-f]+)\.vercel\.app\//.exec(previewUrl)?.[1];
 }
 
 async function getProjectAdapter(): Promise<Adapter> {
@@ -382,11 +382,25 @@ async function getProjectAdapter(): Promise<Adapter> {
 	}
 }
 
-async function downloadStarter(origin: string, repo: string): Promise<void> {
-	const response = await fetch(`${origin}/starter.tar.gz`).catch(() => undefined);
+async function downloadStarter(sha: string, repo: string): Promise<void> {
+	const starterRepository = "prismicio-community/instant-start-nextjs";
+	// GitHub serves a fork's commits from the parent's URLs, so only a commit on main is trusted.
+	const comparison = await fetch(
+		`https://api.github.com/repos/${starterRepository}/compare/${sha}...main`,
+	).catch(() => undefined);
+	const { status } = comparison?.ok ? await comparison.json() : {};
+	if (status !== "identical" && status !== "behind") {
+		throw new CommandError(
+			`Could not verify that starter commit ${sha} is on the main branch of ${starterRepository}. Run \`prismic init --repo ${repo}\` to try again.`,
+		);
+	}
+
+	const response = await fetch(
+		`https://codeload.github.com/${starterRepository}/tar.gz/${sha}`,
+	).catch(() => undefined);
 	if (!response?.ok) {
 		throw new CommandError(
-			`Could not download the starter project from ${origin}. Run \`prismic init --repo ${repo}\` to try again.`,
+			`Could not download the starter project from ${starterRepository}. Run \`prismic init --repo ${repo}\` to try again.`,
 		);
 	}
 
@@ -407,7 +421,7 @@ async function downloadStarter(origin: string, repo: string): Promise<void> {
 		if (type === "L") longName = readField(start, size);
 		if (type === "x") longName = /^\d+ path=(.*)$/m.exec(readField(start, size))?.[1];
 		if (type === "L" || type === "x") continue;
-		const fileName = longName ?? (prefix ? `${prefix}/${name}` : name);
+		const fileName = (longName ?? (prefix ? `${prefix}/${name}` : name)).replace(/^[^/]*\//, "");
 		longName = undefined;
 		if (!["0", ""].includes(type)) continue;
 

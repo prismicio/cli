@@ -235,7 +235,7 @@ it("points a repository on the starter preview at the local server", async ({
 	const name = `cli-test-${crypto.randomUUID().slice(0, 8)}`;
 	onTestFinished(() => deleteRepository(name, { token, password, host }));
 	await createRepository(name, { token, host });
-	const starter = "https://prismic-starter-next-1a2b3c4d.vercel.app";
+	const starter = "https://instant-start-nextjs-1a2b3c4d.vercel.app";
 	await setSimulatorUrl(`${starter}/slice-simulator`, { repo: name, token, host });
 	await addPreview(`${starter}/api/preview`, "Starter preview", { repo: name, token, host });
 
