@@ -1,7 +1,7 @@
-import { mkdir, readdir, rm, writeFile } from "node:fs/promises";
-import { dirname, isAbsolute } from "node:path";
-
-import * as z from "zod/mini";
+import { execFileSync } from "node:child_process";
+import { cp, mkdtemp, readdir, rm } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 
 import { type Adapter, FRAMEWORKS, getAdapter, NoSupportedFrameworkError } from "../adapters";
 import { getHost, getToken, reauthenticate } from "../auth";
@@ -28,7 +28,7 @@ import {
 } from "../lib/prismic/client";
 import { diffModels, getLegacySlices, getRemoteModels } from "../lib/prismic/models";
 import { completeOnboardingSteps } from "../lib/prismic/onboarding";
-import { ForbiddenRequestError, request, UnauthorizedRequestError } from "../lib/request";
+import { ForbiddenRequestError, UnauthorizedRequestError } from "../lib/request";
 import { sentryCaptureError } from "../lib/sentry";
 import { dedent } from "../lib/string";
 import {
@@ -373,27 +373,31 @@ async function getProjectAdapter(): Promise<Adapter> {
 }
 
 async function downloadStarter(deploymentUrl: string, repo: string): Promise<void> {
-	const url = new URL("/starter.json", deploymentUrl);
-	const { files } = await request(url, {
-		schema: z.object({ files: z.record(z.string(), z.string()) }),
-	}).catch(() => {
-		throw new CommandError(
-			`Could not download the starter project from ${url}. Run \`prismic init --repo ${repo}\` to try again.`,
-		);
-	});
-
-	const invalidPath = Object.keys(files).find(
-		(path) => isAbsolute(path) || path.split(/[/\\]/).includes(".."),
+	const url = new URL("/starter.tar.gz", deploymentUrl);
+	const error = new CommandError(
+		`Could not download the starter project from ${url}. Run \`prismic init --repo ${repo}\` to try again.`,
 	);
-	if (invalidPath) {
-		throw new CommandError(`The starter project has an invalid file path: ${invalidPath}`);
-	}
-
-	for (const [path, content] of Object.entries(files)) {
-		await mkdir(dirname(path), { recursive: true });
-		await writeFile(path, content, { flag: "wx" }).catch((error) => {
-			if (error.code !== "EEXIST") throw error;
+	const archive = await fetch(url)
+		.then((response) => (response.ok ? response.arrayBuffer() : Promise.reject()))
+		.catch(() => {
+			throw error;
 		});
+
+	// The system tar refuses absolute paths and "..". It extracts to a temporary folder because
+	// GNU tar fails on existing files with -k, and the folder can hold dotfiles such as .gitignore.
+	const directory = await mkdtemp(join(tmpdir(), "prismic-starter-"));
+	try {
+		try {
+			execFileSync("tar", ["-xzf", "-", "-C", directory], {
+				input: Buffer.from(archive),
+				stdio: ["pipe", "ignore", "ignore"],
+			});
+		} catch {
+			throw error;
+		}
+		await cp(directory, process.cwd(), { recursive: true, force: false });
+	} finally {
+		await rm(directory, { recursive: true, force: true });
 	}
 }
 
