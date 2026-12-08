@@ -6,7 +6,7 @@ import * as z from "zod/mini";
 
 import { ANALYTICS_IDS_PATH } from "./config";
 import type { FallbackReason, StoreMode } from "./credentials";
-import { DEFAULT_PRISMIC_HOST, env } from "./env";
+import { env, REGION_HOSTS } from "./env";
 import { detectAgent } from "./lib/ai";
 import { DeviceFlowError, type DeviceFlowErrorReason } from "./lib/auth0";
 import { readJsonFile, writeFileRecursive } from "./lib/file";
@@ -67,7 +67,7 @@ export async function initTracking(config: {
 	taskId = config.taskId;
 	store = config.store;
 	storeReason = config.storeReason;
-	const writeKey = host === DEFAULT_PRISMIC_HOST ? PROD_WRITE_KEY : STAGING_WRITE_KEY;
+	const writeKey = [...REGION_HOSTS.values()].includes(host) ? PROD_WRITE_KEY : STAGING_WRITE_KEY;
 	agent = detectAgent();
 	auth = detectAuth(config.loggedIn);
 	({ runtime, runtimeProvider } = detectRuntime());

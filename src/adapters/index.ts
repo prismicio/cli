@@ -8,6 +8,7 @@ import { generateTypes } from "prismic-ts-codegen";
 import { glob } from "tinyglobby";
 
 import { getHost, getToken } from "../auth";
+import { DEFAULT_PRISMIC_HOST, getDocumentApiEndpoint } from "../env";
 import { CommandError } from "../lib/command";
 import {
 	exists,
@@ -27,6 +28,7 @@ import {
 	type Models,
 	type ModelsDiff,
 } from "../lib/prismic/models";
+import { dedent } from "../lib/string";
 import { appendTrailingSlash, relativePathname } from "../lib/url";
 import {
 	addRoute,
@@ -130,6 +132,26 @@ export async function checkSourceContains(text: string): Promise<boolean> {
 export async function writeFileIfMissing(path: URL, contents: string): Promise<void> {
 	if (await exists(path)) return;
 	await writeFileRecursive(path, contents);
+}
+
+// writeFileIfMissing keeps an existing client file (starters ship one), which
+// still queries prismic.io when the repository is on another host.
+export async function getClientEndpointStep(clientFile: string): Promise<string | undefined> {
+	const host = await getHost();
+	if (host === DEFAULT_PRISMIC_HOST) return;
+	const contents = await readFile(new URL(clientFile, await findProjectRoot()), "utf8").catch(
+		() => "",
+	);
+	if (!contents || contents.includes(`.cdn.${host}`)) return;
+	return dedent`
+		Action required: point the Prismic client in ${clientFile} at ${host}.
+
+		Your repository is on ${host}. Without this, content queries go to
+		prismic.io and fail. Make the change now:
+
+		- baseCreateClient(repositoryName, {
+		+ baseCreateClient(\`${getDocumentApiEndpoint("${repositoryName}", host)}\`, {
+	`;
 }
 
 export async function getJsFileExtension(): Promise<string> {

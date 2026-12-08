@@ -2,7 +2,14 @@ import { readFile } from "node:fs/promises";
 
 import type { DynamicCustomTypeModel } from "@prismicio/types-internal";
 
-import { checkSourceContains, getJsFileExtension, type PageFile, writeFileIfMissing } from ".";
+import {
+	checkSourceContains,
+	getClientEndpointStep,
+	getJsFileExtension,
+	type PageFile,
+	writeFileIfMissing,
+} from ".";
+import { getHost } from "../auth";
 import { exists, writeFileRecursive } from "../lib/file";
 import { addDependencies, getNpmPackageVersion } from "../lib/packageJson";
 import { dedent } from "../lib/string";
@@ -33,7 +40,7 @@ export class SvelteKit2Adapter extends SvelteKitAdapter {
 
 		await writeFileIfMissing(
 			new URL(`src/lib/prismicio.${extension}`, projectRoot),
-			prismicIOFileTemplate({ typescript }),
+			prismicIOFileTemplate({ typescript, host: await getHost() }),
 		);
 		await writeFileIfMissing(
 			new URL("src/routes/slice-simulator/+page.svelte", projectRoot),
@@ -137,7 +144,10 @@ export class SvelteKit2Adapter extends SvelteKitAdapter {
 				from it first.
 			`;
 
-		return [previewStep, homePageStep].filter(Boolean).join("\n\n") || undefined;
+		const endpointStep = await getClientEndpointStep(
+			`src/lib/prismicio.${await getJsFileExtension()}`,
+		);
+		return [endpointStep, previewStep, homePageStep].filter(Boolean).join("\n\n") || undefined;
 	}
 
 	protected async getPageFiles(

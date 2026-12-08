@@ -33,6 +33,7 @@ import { createGuest, getUserProfile, isGuestClaimed, validateToken } from "./li
 import { ForbiddenRequestError, UnauthorizedRequestError } from "./lib/request";
 import { dedent } from "./lib/string";
 import { appendTrailingSlash } from "./lib/url";
+import { readConfig } from "./project";
 import {
 	forgetTrackedUser,
 	getLoginResult,
@@ -104,8 +105,19 @@ export async function getHost(): Promise<string> {
 	if (env.PRISMIC_HOST) return env.PRISMIC_HOST;
 	// Read once, so a command keeps its host even if another command logs in to
 	// another host meanwhile.
-	savedHost ??= readLoginSummary().then((summary) => summary.host);
+	savedHost ??= getProjectHost().then(
+		async (projectHost) => projectHost ?? (await readLoginSummary()).host,
+	);
 	return (await savedHost) || DEFAULT_PRISMIC_HOST;
+}
+
+// A project knows its host: init writes the region's documentAPIEndpoint, and
+// projects on prismic.io have none. Outside a project, the saved login decides.
+async function getProjectHost(): Promise<string | undefined> {
+	const config = await readConfig().catch(() => undefined);
+	if (!config) return;
+	if (!config.documentAPIEndpoint) return DEFAULT_PRISMIC_HOST;
+	return new URL(config.documentAPIEndpoint).hostname.split(".cdn.")[1];
 }
 
 async function getSessionToken(
@@ -211,7 +223,15 @@ export async function reauthenticate(
 	const token =
 		(await getSessionToken({ forceRefresh: true })) ?? (options.guest && (await startGuest()));
 	if (token) return token;
-	console.error(ended ? "Your login expired." : "You are not logged in.");
+	const loginHost = (await readLoginSummary()).host;
+	const host = await getHost();
+	console.error(
+		ended
+			? "Your login expired."
+			: loginHost && loginHost !== host
+				? `You are logged in to ${loginHost}, not ${host}. Logging in to ${host} replaces that login.`
+				: "You are not logged in.",
+	);
 	if (options.guest) await printParkedGuest().catch(() => {});
 	return logIn(options);
 }
@@ -460,6 +480,13 @@ function getAuth0Config(host: string): Auth0Config | undefined {
 	if (host === "prismic.io") {
 		return { auth0Domain: "auth0.prismic.io", clientId: "V1yuPKJOHhuHNMR4Oeo2fj5uTCfVebny" };
 	}
+	if (host === "eu.prismic.io") {
+		return {
+			auth0Domain: "auth0.eu.prismic.io",
+			clientId: "kTrHWnmRzYPt2NAsxmveZ7Z5OVzPtsql",
+			audience: "eu.prismic.io",
+		};
+	}
 	if (host === "wroom.io" || host === "devops-wroom.com") {
 		return { auth0Domain: "auth0.wroom.io", clientId: "UKxsYw8EcAspkUPRvoFkrO1aj9cA3zkd" };
 	}
@@ -548,7 +575,8 @@ async function startLogin(login: Login): Promise<StartedLogin> {
 			return { status: "saved", token, store: current.store, storeReason: current.storeReason };
 		}
 
-		const pending = { ...(await startDeviceLogin(LOGIN_PARAMS, login.auth0)), host: login.host };
+		const params = { ...LOGIN_PARAMS, audience: login.auth0.audience ?? LOGIN_PARAMS.audience };
+		const pending = { ...(await startDeviceLogin(params, login.auth0)), host: login.host };
 		login.pending = pending;
 		login.startedAt = pending.startedAt;
 		const store = await prepareLogin(lock);

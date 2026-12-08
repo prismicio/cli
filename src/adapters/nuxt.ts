@@ -6,10 +6,18 @@ import type { DynamicCustomTypeModel, SharedSliceModel } from "@prismicio/types-
 import { x } from "tinyexec";
 
 import { Adapter, getJsFileExtension, type PageFile, writeFileIfMissing } from ".";
+import { getHost } from "../auth";
+import { DEFAULT_PRISMIC_HOST, getDocumentApiEndpoint } from "../env";
 import { exists, writeFileRecursive } from "../lib/file";
 import { addDependencies, getNpmPackageVersion } from "../lib/packageJson";
 import { dedent, formatObjectKey } from "../lib/string";
-import { checkIsTypeScriptProject, findProjectRoot, readConfig, updateConfig } from "../project";
+import {
+	checkIsTypeScriptProject,
+	findProjectRoot,
+	getRepositoryName,
+	readConfig,
+	updateConfig,
+} from "../project";
 import { pageTemplate, sliceSimulatorPageTemplate, sliceTemplate } from "./nuxt.templates";
 
 const NUXT_PRISMIC = "@nuxtjs/prismic";
@@ -47,7 +55,8 @@ export class NuxtAdapter extends Adapter {
 
 	async getSetupInstructions(): Promise<string | undefined> {
 		const steps: string[] = [];
-		if (!(await checkNuxtConfigHasModule())) {
+		const nuxtConfig = await readNuxtConfig();
+		if (!nuxtConfig.includes(NUXT_PRISMIC)) {
 			steps.push(dedent`
 				Action required: add "${NUXT_PRISMIC}" to modules in nuxt.config.
 
@@ -57,6 +66,21 @@ export class NuxtAdapter extends Adapter {
 				    modules: [
 				+     "${NUXT_PRISMIC}",
 				    ],
+				  });
+			`);
+		}
+
+		const host = await getHost();
+		if (host !== DEFAULT_PRISMIC_HOST && !nuxtConfig.includes(`.cdn.${host}`)) {
+			const repo = await getRepositoryName();
+			steps.push(dedent`
+				Action required: set the Prismic endpoint in nuxt.config.
+
+				Your repository is on ${host}. Without this, content queries go to
+				prismic.io and fail. Make the change now.
+
+				  export default defineNuxtConfig({
+				+   prismic: { endpoint: "${getDocumentApiEndpoint(repo, host)}" },
 				  });
 			`);
 		}
@@ -184,13 +208,15 @@ async function configureNuxtModule(): Promise<void> {
 }
 
 async function checkNuxtConfigHasModule(): Promise<boolean> {
+	return (await readNuxtConfig()).includes(NUXT_PRISMIC);
+}
+
+async function readNuxtConfig(): Promise<string> {
 	const projectRoot = await findProjectRoot();
-	for (const extension of ["ts", "js", "mts", "mjs", "cts", "cjs"]) {
-		const configUrl = new URL(`nuxt.config.${extension}`, projectRoot);
-		const contents = await readFile(configUrl, "utf8").catch(() => "");
-		if (contents.includes(NUXT_PRISMIC)) return true;
-	}
-	return false;
+	const files = ["ts", "js", "mts", "mjs", "cts", "cjs"].map((extension) =>
+		readFile(new URL(`nuxt.config.${extension}`, projectRoot), "utf8").catch(() => ""),
+	);
+	return (await Promise.all(files)).join("\n");
 }
 
 async function readAppVue(): Promise<string | undefined> {

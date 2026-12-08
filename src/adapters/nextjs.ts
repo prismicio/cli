@@ -8,10 +8,12 @@ import { pascalCase } from "change-case";
 import {
 	Adapter,
 	checkSourceContains,
+	getClientEndpointStep,
 	getJsFileExtension,
 	type PageFile,
 	writeFileIfMissing,
 } from ".";
+import { getHost } from "../auth";
 import { exists, writeFileRecursive } from "../lib/file";
 import { addDependencies, getInstalledMajor, getNpmPackageVersion } from "../lib/packageJson";
 import { dedent, formatObjectKey } from "../lib/string";
@@ -59,6 +61,7 @@ export class NextJsAdapter extends Adapter {
 				appRouter,
 				cacheComponents,
 				hasSrcDirectory: await checkHasSrc(),
+				host: await getHost(),
 			}),
 		);
 		const sliceSimulatorPath = new URL(
@@ -108,9 +111,17 @@ export class NextJsAdapter extends Adapter {
 	}
 
 	async getSetupInstructions(): Promise<string | undefined> {
+		const sourceDirectory = (await checkHasSrc()) ? "src/" : "";
+		const endpointStep = await getClientEndpointStep(
+			`${sourceDirectory}prismicio.${await getJsFileExtension()}`,
+		);
+		const previewStep = await this.getPreviewStep(sourceDirectory);
+		return [endpointStep, previewStep].filter(Boolean).join("\n\n") || undefined;
+	}
+
+	private async getPreviewStep(sourceDirectory: string): Promise<string | undefined> {
 		if (await checkSourceContains("PrismicPreview")) return;
 
-		const sourceDirectory = (await checkHasSrc()) ? "src/" : "";
 		const extension = `${await getJsFileExtension()}x`;
 
 		if (await checkUsesAppRouter()) {

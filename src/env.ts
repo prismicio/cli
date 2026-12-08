@@ -4,6 +4,14 @@ const DEFAULT_PRISMIC_SENTRY_DSN =
 	"https://e1886b1775bd397cd1afc60bfd2ebfc8@o146123.ingest.us.sentry.io/4510445143588864";
 
 export const DEFAULT_PRISMIC_HOST = "prismic.io";
+export const REGION_HOSTS = new Map([
+	["us", DEFAULT_PRISMIC_HOST],
+	["eu", "eu.prismic.io"],
+]);
+
+export function getDocumentApiEndpoint(repo: string, host: string): string {
+	return `https://${repo}.cdn.${host}/api/v2`;
+}
 
 const Env = z.object({
 	PROD: z.stringbool(),

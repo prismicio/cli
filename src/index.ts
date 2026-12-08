@@ -21,11 +21,11 @@ import {
 import router from "./commands";
 import { UPDATE_NOTIFIER_STATE_PATH } from "./config";
 import { CredentialsError, readLoginSummary } from "./credentials";
-import { env } from "./env";
+import { env, REGION_HOSTS } from "./env";
 import { getErrorMessage } from "./error";
 import { detectAgent } from "./lib/ai";
 import { DeviceFlowError } from "./lib/auth0";
-import { CommandError } from "./lib/command";
+import { CommandError, GLOBAL_OPTIONS } from "./lib/command";
 import { MissingPackageJson } from "./lib/packageJson";
 import {
 	getUserProfile,
@@ -128,6 +128,7 @@ async function main(): Promise<void> {
 			version,
 			help,
 			repo: repoValue = await getRepositoryName().catch(() => undefined),
+			region,
 			"analytics-intent": legacyIntentValue,
 			"analytics-task-id": legacyTaskIdValue,
 			"user-intent": intentValue = legacyIntentValue,
@@ -138,6 +139,7 @@ async function main(): Promise<void> {
 			version: { type: "boolean", short: "v" },
 			help: { type: "boolean", short: "h" },
 			repo: { type: "string", short: "r" },
+			region: GLOBAL_OPTIONS.region,
 			"user-intent": { type: "string" },
 			"task-id": { type: "string" },
 			"analytics-intent": { type: "string" },
@@ -146,6 +148,22 @@ async function main(): Promise<void> {
 		allowPositionals: true,
 		strict: false,
 	});
+
+	if (region !== undefined) {
+		const host = typeof region === "string" ? REGION_HOSTS.get(region) : undefined;
+		if (!host) {
+			console.error("error: --region must be us or eu");
+			process.exitCode = 1;
+			return;
+		}
+		env.PRISMIC_HOST = host;
+	}
+	// Commands parse argv by position, so a leading --region would read as the command.
+	const regionIndex = process.argv.findIndex(
+		(arg) => arg === "--region" || arg.startsWith("--region="),
+	);
+	if (regionIndex !== -1)
+		process.argv.splice(regionIndex, process.argv[regionIndex].includes("=") ? 1 : 2);
 
 	if (version) {
 		console.info(packageJson.version);

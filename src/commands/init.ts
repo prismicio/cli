@@ -2,7 +2,7 @@ import { rm } from "node:fs/promises";
 
 import { type Adapter, FRAMEWORKS, getAdapter, NoSupportedFrameworkError } from "../adapters";
 import { getHost, getToken, reauthenticate } from "../auth";
-import { DEFAULT_PRISMIC_HOST, env } from "../env";
+import { DEFAULT_PRISMIC_HOST, env, getDocumentApiEndpoint } from "../env";
 import { CommandError, createCommand, exclusiveOptions, type CommandConfig } from "../lib/command";
 import {
 	getInstallCommand,
@@ -212,7 +212,7 @@ export default createCommand(config, async ({ values }) => {
 	// Create or reconnect prismic.config.json
 	try {
 		const documentAPIEndpoint =
-			host !== DEFAULT_PRISMIC_HOST ? `https://${repo}.cdn.${host}/api/v2/` : undefined;
+			host !== DEFAULT_PRISMIC_HOST ? getDocumentApiEndpoint(repo, host) : undefined;
 		if (existingConfig) {
 			await updateConfig({ repositoryName: repo, documentAPIEndpoint });
 		} else {

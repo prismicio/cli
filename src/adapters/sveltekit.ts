@@ -8,10 +8,12 @@ import { pascalCase } from "change-case";
 import {
 	Adapter,
 	checkSourceContains,
+	getClientEndpointStep,
 	getJsFileExtension,
 	type PageFile,
 	writeFileIfMissing,
 } from ".";
+import { getHost } from "../auth";
 import { exists, writeFileRecursive } from "../lib/file";
 import { addDependencies, getNpmPackageVersion } from "../lib/packageJson";
 import { dedent, formatObjectKey } from "../lib/string";
@@ -60,7 +62,7 @@ export class SvelteKitAdapter extends Adapter {
 
 		await writeFileIfMissing(
 			new URL(`src/lib/prismicio.${extension}`, projectRoot),
-			prismicIOFileTemplate({ typescript }),
+			prismicIOFileTemplate({ typescript, host: await getHost() }),
 		);
 		if (!(await findSourceFile("src/env"))) {
 			await writeFileRecursive(new URL(`src/env.${extension}`, projectRoot), envFileTemplate());
@@ -131,6 +133,7 @@ export class SvelteKitAdapter extends Adapter {
 
 		return (
 			[
+				await getClientEndpointStep(`src/lib/prismicio.${await getJsFileExtension()}`),
 				await this.getEnvStep(),
 				await this.getParamsStep(),
 				await this.getPreviewStep(),

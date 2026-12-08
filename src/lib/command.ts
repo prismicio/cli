@@ -25,6 +25,13 @@ export type CommandConfig = {
 
 const isAgent = detectAgent() !== undefined;
 
+export const GLOBAL_OPTIONS = {
+	region: {
+		type: "string",
+		description: "Prismic region: us or eu. Defaults to the project's region, then your login's",
+	},
+} satisfies CommandConfig["options"];
+
 const AGENT_OPTIONS = {
 	"user-intent": {
 		type: "string",
@@ -194,7 +201,7 @@ function agentsBlock(name: string, extra?: string): { AGENTS?: string } {
 }
 
 function optionRows(options: NonNullable<CommandConfig["options"]>): string[][] {
-	const all: typeof options = isAgent ? { ...options, ...AGENT_OPTIONS } : options;
+	const all: typeof options = { ...options, ...GLOBAL_OPTIONS, ...(isAgent && AGENT_OPTIONS) };
 	const rows: string[][] = [];
 	for (const [name, option] of Object.entries(all)) {
 		if (option.deprecated || option.hidden) continue;
