@@ -96,6 +96,7 @@ const config = {
 			type: "boolean",
 			description: "Skip framework scaffolding (dependencies and framework files)",
 		},
+		host: { type: "string", description: "Prismic host to use, e.g. eu.prismic.io" },
 	},
 } satisfies CommandConfig;
 
@@ -211,14 +212,17 @@ export default createCommand(config, async ({ values }) => {
 
 	// Create or reconnect prismic.config.json
 	try {
-		const documentAPIEndpoint =
-			host !== DEFAULT_PRISMIC_HOST ? `https://${repo}.cdn.${host}/api/v2/` : undefined;
+		const configHost = host !== DEFAULT_PRISMIC_HOST ? host : undefined;
 		if (existingConfig) {
-			await updateConfig({ repositoryName: repo, documentAPIEndpoint });
+			await updateConfig({
+				repositoryName: repo,
+				host: configHost,
+				documentAPIEndpoint: undefined,
+			});
 		} else {
 			await createConfig({
 				repositoryName: repo,
-				documentAPIEndpoint,
+				host: configHost,
 				libraries: legacySliceMachineConfig?.libraries,
 				routes: [],
 			});

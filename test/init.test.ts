@@ -33,6 +33,7 @@ it("supports --help", async ({ expect, prismic }) => {
 	expect(exitCode, stderr).toBe(0);
 	expect(stdout).toContain("prismic init [options]");
 	expect(stdout).toContain("prismic docs view cli#set-up-a-type-builder-project");
+	expect(stdout).toContain("--host");
 });
 
 it("shows the AGENTS section in help only when an agent is detected", async ({
@@ -171,6 +172,7 @@ it("initializes a project with --repo when logged in", async ({
 	const configRaw = await readFile(new URL("prismic.config.json", project), "utf-8");
 	const config = JSON.parse(configRaw);
 	expect(config.repositoryName).toBe(repo);
+	expect(config.host).toBe(host === "prismic.io" ? undefined : host);
 
 	const completedSteps = await getOnboardingCompletedSteps({ repo, token, host });
 	expect(completedSteps).toContain("connectPrismic");
@@ -181,6 +183,7 @@ it("reconnects an existing project with --repo", async ({ expect, project, prism
 		new URL("prismic.config.json", project),
 		JSON.stringify({
 			repositoryName: "starter-placeholder",
+			documentAPIEndpoint: "https://starter-placeholder.cdn.prismic.io/api/v2",
 			libraries: ["./src/slices"],
 			routes: [{ type: "page", path: "/:uid" }],
 		}),
@@ -195,6 +198,7 @@ it("reconnects an existing project with --repo", async ({ expect, project, prism
 		libraries: ["./src/slices"],
 		routes: [{ type: "page", path: "/:uid" }],
 	});
+	expect(config).not.toHaveProperty("documentAPIEndpoint");
 }, 60_000);
 
 it("prints instructions for adding the preview component", async ({

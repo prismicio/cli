@@ -12,6 +12,7 @@ import {
 	type PageFile,
 	writeFileIfMissing,
 } from ".";
+import { getHost } from "../auth";
 import { exists, writeFileRecursive } from "../lib/file";
 import { addDependencies, getInstalledMajor, getNpmPackageVersion } from "../lib/packageJson";
 import { dedent, formatObjectKey } from "../lib/string";
@@ -59,6 +60,7 @@ export class NextJsAdapter extends Adapter {
 				appRouter,
 				cacheComponents,
 				hasSrcDirectory: await checkHasSrc(),
+				host: await getHost(),
 			}),
 		);
 		const sliceSimulatorPath = new URL(

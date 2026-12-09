@@ -8,6 +8,7 @@ it("supports --help", async ({ expect, prismic }) => {
 	expect(exitCode, stderr).toBe(0);
 	expect(stdout).toContain("prismic repo create [options]");
 	expect(stdout).toContain("generates a random domain");
+	expect(stdout).toContain("--host");
 });
 
 it("creates a repository", async ({ expect, prismic, token, host, password, onTestFinished }) => {

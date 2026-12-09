@@ -16,6 +16,7 @@ const config = {
 	`,
 	options: {
 		"no-browser": { type: "boolean", description: "Skip opening the browser automatically" },
+		host: { type: "string", description: "Prismic host to use, e.g. eu.prismic.io" },
 	},
 } satisfies CommandConfig;
 
