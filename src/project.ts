@@ -97,14 +97,6 @@ export async function addRoute(pageType: DynamicCustomTypeModel): Promise<void> 
 	await updateConfig({ routes: newRoutes });
 }
 
-export async function updateRoute(pageType: DynamicCustomTypeModel): Promise<void> {
-	if (pageType.format === "page") {
-		await addRoute(pageType);
-	} else {
-		await removeRoute(pageType.id);
-	}
-}
-
 export async function removeRoute(id: string): Promise<void> {
 	const { routes = [] } = await readConfig();
 	const newRoutes = routes.filter((r) => r.type !== id);

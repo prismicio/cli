@@ -37,3 +37,19 @@ it("edits a type format", async ({ expect, prismic, project }) => {
 	const updated = await readLocalCustomType(project, customType.id);
 	expect(updated.format).toBe("page");
 });
+
+it("removes the route when a page type becomes a custom type", async ({
+	expect,
+	prismic,
+	project,
+}) => {
+	const customType = buildCustomType({ format: "custom" });
+	await writeLocalCustomType(project, customType);
+	await prismic("type", ["edit", customType.id, "--format", "page"]);
+	await expect(project).toHaveRoute({ type: customType.id });
+
+	const { stderr, exitCode } = await prismic("type", ["edit", customType.id, "--format", "custom"]);
+	expect(exitCode, stderr).toBe(0);
+
+	await expect(project).not.toHaveRoute({ type: customType.id });
+});
