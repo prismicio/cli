@@ -192,7 +192,7 @@ async function getPagesDir(): Promise<URL> {
 }
 
 async function configureNuxtModule(): Promise<void> {
-	if (await checkNuxtConfigHasModule()) return;
+	if ((await readNuxtConfig()).includes(NUXT_PRISMIC)) return;
 
 	// Closed stdin and a timeout keep a Nuxt CLI prompt from hanging setup. It can exit 0
 	// without editing the config, so the instructions check the config instead of the exit code.
@@ -205,10 +205,6 @@ async function configureNuxtModule(): Promise<void> {
 			},
 		});
 	} catch {}
-}
-
-async function checkNuxtConfigHasModule(): Promise<boolean> {
-	return (await readNuxtConfig()).includes(NUXT_PRISMIC);
 }
 
 async function readNuxtConfig(): Promise<string> {

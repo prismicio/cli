@@ -147,7 +147,7 @@ export async function getClientEndpointStep(clientFile: string): Promise<string 
 		Action required: point the Prismic client in ${clientFile} at ${host}.
 
 		Your repository is on ${host}. Without this, content queries go to
-		prismic.io and fail. Make the change now:
+		prismic.io and fail. Make the change now.
 
 		- baseCreateClient(repositoryName, {
 		+ baseCreateClient(\`${getDocumentApiEndpoint("${repositoryName}", host)}\`, {
