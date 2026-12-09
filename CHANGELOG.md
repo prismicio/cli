@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.32.1](https://github.com/prismicio/cli/compare/v1.32.0...v1.32.1) (2026-12-09)
+
+
+### Bug Fixes
+
+* keep a custom type's route when editing it ([#533](https://github.com/prismicio/cli/issues/533)) ([c0051be](https://github.com/prismicio/cli/commit/c0051beffb82ce58517222f60c057ab0fb9b6e02))
+
 ## [1.32.0](https://github.com/prismicio/cli/compare/v1.31.0...v1.32.0) (2026-12-03)
 
 
