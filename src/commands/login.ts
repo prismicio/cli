@@ -1,5 +1,5 @@
 import { logIn } from "../auth";
-import { env, getRegionHost } from "../env";
+import { env, getRegionHost, REGION_HOSTS } from "../env";
 import { createCommand, type CommandConfig } from "../lib/command";
 
 const config = {
@@ -19,7 +19,7 @@ const config = {
 		"no-browser": { type: "boolean", description: "Skip opening the browser automatically" },
 		region: {
 			type: "string",
-			description: "Region to log in to: us or eu (default: the project's, then your login's)",
+			description: `Region to log in to: ${[...REGION_HOSTS.keys()].join(", ")} (default: the project's, then your login's)`,
 		},
 	},
 } satisfies CommandConfig;

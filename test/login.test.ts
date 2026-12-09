@@ -223,7 +223,7 @@ it("logs in to the region given with --region", async ({ expect, prismic, logout
 
 	const invalid = await prismic("login", ["--region", "fr"]);
 	expect(invalid.exitCode).toBe(1);
-	expect(invalid.stderr).toContain("--region must be us or eu.");
+	expect(invalid.stderr).toContain('Unsupported region "fr". Use one of: us, eu.');
 });
 
 it("revokes the previous session after a new login", async ({ expect, prismic, login, auth0 }) => {

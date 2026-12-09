@@ -2,7 +2,13 @@ import { rm } from "node:fs/promises";
 
 import { type Adapter, FRAMEWORKS, getAdapter, NoSupportedFrameworkError } from "../adapters";
 import { getHost, getToken, reauthenticate } from "../auth";
-import { DEFAULT_PRISMIC_HOST, env, getDocumentApiEndpoint, getRegionHost } from "../env";
+import {
+	DEFAULT_PRISMIC_HOST,
+	env,
+	getDocumentApiEndpoint,
+	getRegionHost,
+	REGION_HOSTS,
+} from "../env";
 import { CommandError, createCommand, exclusiveOptions, type CommandConfig } from "../lib/command";
 import {
 	getInstallCommand,
@@ -90,7 +96,7 @@ const config = {
 		},
 		region: {
 			type: "string",
-			description: "Region of the repository: us or eu (default: the project's, then your login's)",
+			description: `Region of the repository: ${[...REGION_HOSTS.keys()].join(", ")} (default: the project's, then your login's)`,
 		},
 		"no-browser": {
 			type: "boolean",

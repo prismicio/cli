@@ -13,7 +13,11 @@ export const REGION_HOSTS = new Map([
 
 export function getRegionHost(region: string): string {
 	const host = REGION_HOSTS.get(region);
-	if (!host) throw new CommandError("--region must be us or eu.");
+	if (!host) {
+		throw new CommandError(
+			`Unsupported region "${region}". Use one of: ${[...REGION_HOSTS.keys()].join(", ")}.`,
+		);
+	}
 	return host;
 }
 
