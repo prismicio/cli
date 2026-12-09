@@ -70,7 +70,6 @@ it("edits a field label on a custom type", async ({ expect, prismic, project }) 
 
 it("keeps a custom type's route", async ({ expect, prismic, project, repo }) => {
 	const customType = buildCustomType({
-		format: "custom",
 		json: { Main: { title: { type: "Text", config: { label: "Title" } } } },
 	});
 	await writeLocalCustomType(project, customType);
