@@ -55,7 +55,7 @@ export async function getErrorMessage(error: unknown): Promise<string | undefine
 		if (error instanceof UnauthorizedRequestError) {
 			return "Your session is invalid or expired. Run `prismic login` to sign in again.";
 		}
-		return "You do not have access to this repository. Check the repository name or log in with an account that has access.";
+		return `You do not have access to this repository on ${await getHost()}. Check the repository name or log in with an account that has access.`;
 	}
 
 	if (error instanceof NetworkError) {
