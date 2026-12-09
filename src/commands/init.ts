@@ -105,7 +105,7 @@ const config = {
 
 export default createCommand(config, async ({ values }) => {
 	exclusiveOptions(values, ["repo", "repo-name"]);
-	if (values.region) env.PRISMIC_HOST = getRegionHost(values.region);
+	if (values.region !== undefined) env.PRISMIC_HOST = getRegionHost(values.region);
 	const { repo: explicitRepo, lang, "no-browser": noBrowser, "no-setup": noSetup } = values;
 
 	let existingConfig: Config | undefined;

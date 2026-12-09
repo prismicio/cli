@@ -25,6 +25,6 @@ const config = {
 } satisfies CommandConfig;
 
 export default createCommand(config, async ({ values }) => {
-	if (values.region) env.PRISMIC_HOST = getRegionHost(values.region);
+	if (values.region !== undefined) env.PRISMIC_HOST = getRegionHost(values.region);
 	await logIn({ browser: !values["no-browser"] });
 });

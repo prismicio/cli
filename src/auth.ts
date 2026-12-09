@@ -51,7 +51,8 @@ const LEGACY_AUTH_FILE_PATH = new URL(".prismic", appendTrailingSlash(pathToFile
 
 type Login = {
 	host: string;
-	auth0: Auth0Config & { audience: string };
+	auth0: Auth0Config;
+	audience: string;
 	startedAt: number;
 	resumed: boolean;
 	/** A login saved by another command meanwhile changes it. */
@@ -241,8 +242,9 @@ export async function reauthenticate(
 export async function logIn(options: { browser?: boolean } = {}): Promise<string> {
 	const { browser = false } = options;
 	const host = await getHost();
-	const auth0 = getAuth0Config(host);
-	if (!auth0) throw new CommandError(`Login isn't available for ${host}. Use PRISMIC_TOKEN.`);
+	const config = getAuth0Config(host);
+	if (!config) throw new CommandError(`Login isn't available for ${host}. Use PRISMIC_TOKEN.`);
+	const { audience, ...auth0 } = config;
 
 	// An agent, or a run without a terminal, may not be on the user's device.
 	const isPerson =
@@ -250,6 +252,7 @@ export async function logIn(options: { browser?: boolean } = {}): Promise<string
 	const login: Login = {
 		host,
 		auth0,
+		audience,
 		startedAt: Date.now(),
 		resumed: false,
 		waited: false,
@@ -590,7 +593,7 @@ async function startLogin(login: Login): Promise<StartedLogin> {
 			return { status: "saved", token, store: current.store, storeReason: current.storeReason };
 		}
 
-		const params = { audience: login.auth0.audience, scope: LOGIN_SCOPE };
+		const params = { audience: login.audience, scope: LOGIN_SCOPE };
 		const pending = { ...(await startDeviceLogin(params, login.auth0)), host: login.host };
 		login.pending = pending;
 		login.startedAt = pending.startedAt;
