@@ -223,7 +223,9 @@ export async function reauthenticate(
 	const token =
 		(await getSessionToken({ forceRefresh: true })) ?? (options.guest && (await startGuest()));
 	if (token) return token;
-	const loginHost = (await readLoginSummary()).host;
+	// A logout keeps the host with an empty client ID, and the website generator saves only the host.
+	const summary = await readLoginSummary();
+	const loginHost = summary.clientId ? summary.host : undefined;
 	const host = await getHost();
 	console.error(
 		ended
