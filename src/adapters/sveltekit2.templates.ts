@@ -9,7 +9,10 @@ function useLib(code: string): string {
 }
 
 // SvelteKit 2 has no $app/env.
-export function prismicIOFileTemplate(options: { typescript: boolean; host: string }): string {
+export function prismicIOFileTemplate(options: {
+	typescript: boolean;
+	documentAPIEndpoint: boolean;
+}): string {
 	return sveltekit
 		.prismicIOFileTemplate(options)
 		.replace(

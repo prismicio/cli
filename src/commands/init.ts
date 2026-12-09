@@ -2,7 +2,13 @@ import { rm } from "node:fs/promises";
 
 import { type Adapter, FRAMEWORKS, getAdapter, NoSupportedFrameworkError } from "../adapters";
 import { getHost, getToken, reauthenticate } from "../auth";
-import { DEFAULT_PRISMIC_HOST, env, getDocumentApiEndpoint } from "../env";
+import {
+	DEFAULT_PRISMIC_HOST,
+	env,
+	getDocumentApiEndpoint,
+	getRegionHost,
+	REGION_HOSTS,
+} from "../env";
 import { CommandError, createCommand, exclusiveOptions, type CommandConfig } from "../lib/command";
 import {
 	getInstallCommand,
@@ -26,7 +32,7 @@ import {
 import { diffModels, getLegacySlices, getRemoteModels } from "../lib/prismic/models";
 import { completeOnboardingSteps } from "../lib/prismic/onboarding";
 import { ForbiddenRequestError, UnauthorizedRequestError } from "../lib/request";
-import { sentryCaptureError } from "../lib/sentry";
+import { sentryCaptureError, sentrySetUser } from "../lib/sentry";
 import { dedent } from "../lib/string";
 import {
 	type Config,
@@ -40,6 +46,7 @@ import {
 	UnknownProjectRootError,
 	updateConfig,
 } from "../project";
+import { trackUser } from "../tracking";
 import { createRepo } from "./repo-create";
 
 const config = {
@@ -88,6 +95,10 @@ const config = {
 			short: "l",
 			description: "Master locale for a new repository (default: en-us)",
 		},
+		region: {
+			type: "string",
+			description: `Region of the repository: ${[...REGION_HOSTS.keys()].join(", ")} (default: the project's, then your login's)`,
+		},
 		"no-browser": {
 			type: "boolean",
 			description: "Skip opening the browser automatically during login",
@@ -101,6 +112,7 @@ const config = {
 
 export default createCommand(config, async ({ values }) => {
 	exclusiveOptions(values, ["repo", "repo-name"]);
+	if (values.region !== undefined) env.PRISMIC_HOST = getRegionHost(values.region);
 	const { repo: explicitRepo, lang, "no-browser": noBrowser, "no-setup": noSetup } = values;
 
 	let existingConfig: Config | undefined;
@@ -136,7 +148,9 @@ export default createCommand(config, async ({ values }) => {
 
 	const host = await getHost();
 	try {
-		await getUserProfile({ getToken, host });
+		const profile = await getUserProfile({ getToken, host });
+		trackUser(profile);
+		sentrySetUser({ id: profile.shortId });
 	} catch (error) {
 		if (error instanceof UnauthorizedRequestError || error instanceof ForbiddenRequestError) {
 			if (env.PRISMIC_TOKEN) throw error;

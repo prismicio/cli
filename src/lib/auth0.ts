@@ -12,7 +12,7 @@ const DEFAULT_INTERVAL_MS = 5_000;
 const SLOW_DOWN_MS = 5_000;
 const MAX_BACKOFF_MS = 60_000;
 
-export type Auth0Config = { auth0Domain: string; clientId: string; audience?: string };
+export type Auth0Config = { auth0Domain: string; clientId: string };
 
 export type DeviceFlowErrorReason =
 	| "expired"

@@ -8,7 +8,7 @@ import { generateTypes } from "prismic-ts-codegen";
 import { glob } from "tinyglobby";
 
 import { getHost, getToken } from "../auth";
-import { DEFAULT_PRISMIC_HOST, getDocumentApiEndpoint } from "../env";
+import { DEFAULT_PRISMIC_HOST } from "../env";
 import { CommandError } from "../lib/command";
 import {
 	exists,
@@ -134,23 +134,29 @@ export async function writeFileIfMissing(path: URL, contents: string): Promise<v
 	await writeFileRecursive(path, contents);
 }
 
+export async function checkHasDocumentAPIEndpoint(): Promise<boolean> {
+	return Boolean((await readConfig().catch(() => undefined))?.documentAPIEndpoint);
+}
+
 // writeFileIfMissing keeps an existing client file (starters ship one), which
 // still queries prismic.io when the repository is on another host.
 export async function getClientEndpointStep(clientFile: string): Promise<string | undefined> {
 	const host = await getHost();
-	if (host === DEFAULT_PRISMIC_HOST) return;
+	if (host === DEFAULT_PRISMIC_HOST || !(await checkHasDocumentAPIEndpoint())) return;
 	const contents = await readFile(new URL(clientFile, await findProjectRoot()), "utf8").catch(
 		() => "",
 	);
-	if (!contents || contents.includes(`.cdn.${host}`)) return;
+	if (!contents || contents.includes("documentAPIEndpoint") || contents.includes(`.cdn.${host}`)) {
+		return;
+	}
 	return dedent`
 		Action required: point the Prismic client in ${clientFile} at ${host}.
 
 		Your repository is on ${host}. Without this, content queries go to
-		prismic.io and fail. Make the change now:
+		prismic.io and fail. Make the change now.
 
-		- baseCreateClient(repositoryName, {
-		+ baseCreateClient(\`${getDocumentApiEndpoint("${repositoryName}", host)}\`, {
+		  baseCreateClient(repositoryName, {
+		+   documentAPIEndpoint: prismicConfig.documentAPIEndpoint,
 	`;
 }
 

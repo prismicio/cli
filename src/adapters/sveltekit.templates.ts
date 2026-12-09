@@ -1,20 +1,18 @@
 import type { DynamicCustomTypeModel } from "@prismicio/types-internal";
 import { pascalCase } from "change-case";
 
-import { DEFAULT_PRISMIC_HOST, getDocumentApiEndpoint } from "../env";
 import { dedent } from "../lib/string";
 
 export function prismicIOFileTemplate({
 	typescript,
-	host,
+	documentAPIEndpoint,
 }: {
 	typescript: boolean;
-	host: string;
+	documentAPIEndpoint: boolean;
 }): string {
-	const endpoint =
-		host === DEFAULT_PRISMIC_HOST
-			? "repositoryName"
-			: `\`${getDocumentApiEndpoint("${repositoryName}", host)}\``;
+	const clientOptions = documentAPIEndpoint
+		? "documentAPIEndpoint: prismicConfig.documentAPIEndpoint,\nroutes: prismicConfig.routes,"
+		: "routes: prismicConfig.routes,";
 	if (typescript) {
 		return dedent`
 			import { createClient as baseCreateClient } from "@prismicio/client";
@@ -35,8 +33,8 @@ export function prismicIOFileTemplate({
 			 * @param config - Configuration for the Prismic client.
 			 */
 			export const createClient = ({ cookies, ...config }: CreateClientConfig = {}) => {
-				const client = baseCreateClient(${endpoint}, {
-					routes: prismicConfig.routes,
+				const client = baseCreateClient(repositoryName, {
+					${clientOptions}
 					...config,
 				});
 
@@ -66,8 +64,8 @@ export function prismicIOFileTemplate({
 		 * @param {import('@prismicio/svelte/kit').CreateClientConfig} config - Configuration for the Prismic client.
 		 */
 		export const createClient = ({ cookies, ...config } = {}) => {
-			const client = baseCreateClient(${endpoint}, {
-				routes: prismicConfig.routes,
+			const client = baseCreateClient(repositoryName, {
+				${clientOptions}
 				...config,
 			});
 
