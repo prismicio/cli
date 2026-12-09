@@ -1,3 +1,5 @@
+import { writeFile } from "node:fs/promises";
+
 import { buildCustomType, it, readLocalCustomType, writeLocalCustomType } from "./it";
 
 it("supports --help", async ({ expect, prismic }) => {
@@ -42,11 +44,14 @@ it("removes the route when a page type becomes a custom type", async ({
 	expect,
 	prismic,
 	project,
+	repo,
 }) => {
-	const customType = buildCustomType({ format: "custom" });
+	const customType = buildCustomType({ format: "page" });
 	await writeLocalCustomType(project, customType);
-	await prismic("type", ["edit", customType.id, "--format", "page"]);
-	await expect(project).toHaveRoute({ type: customType.id });
+	await writeFile(
+		new URL("prismic.config.json", project),
+		JSON.stringify({ repositoryName: repo, routes: [{ type: customType.id, path: "/:uid" }] }),
+	);
 
 	const { stderr, exitCode } = await prismic("type", ["edit", customType.id, "--format", "custom"]);
 	expect(exitCode, stderr).toBe(0);
