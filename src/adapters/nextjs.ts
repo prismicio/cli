@@ -8,7 +8,7 @@ import { pascalCase } from "change-case";
 import {
 	Adapter,
 	checkSourceContains,
-	getClientEndpoint,
+	checkHasDocumentAPIEndpoint,
 	getClientEndpointStep,
 	getJsFileExtension,
 	type PageFile,
@@ -61,7 +61,7 @@ export class NextJsAdapter extends Adapter {
 				appRouter,
 				cacheComponents,
 				hasSrcDirectory: await checkHasSrc(),
-				endpoint: await getClientEndpoint(),
+				documentAPIEndpoint: await checkHasDocumentAPIEndpoint(),
 			}),
 		);
 		const sliceSimulatorPath = new URL(

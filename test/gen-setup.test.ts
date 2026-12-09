@@ -195,7 +195,7 @@ it("asks to point an existing client at the project's region", async ({
 	});
 	expect(exitCode, stderr).toBe(0);
 	expect(stdout).toContain("point the Prismic client in prismicio.js at eu.prismic.io");
-	expect(stdout).toContain(".cdn.eu.prismic.io/api/v2`, {");
+	expect(stdout).toContain("+   documentAPIEndpoint: prismicConfig.documentAPIEndpoint,");
 });
 
 it(

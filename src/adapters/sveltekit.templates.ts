@@ -5,11 +5,14 @@ import { dedent } from "../lib/string";
 
 export function prismicIOFileTemplate({
 	typescript,
-	endpoint,
+	documentAPIEndpoint,
 }: {
 	typescript: boolean;
-	endpoint: string;
+	documentAPIEndpoint: boolean;
 }): string {
+	const clientOptions = documentAPIEndpoint
+		? "documentAPIEndpoint: prismicConfig.documentAPIEndpoint,\nroutes: prismicConfig.routes,"
+		: "routes: prismicConfig.routes,";
 	if (typescript) {
 		return dedent`
 			import { createClient as baseCreateClient } from "@prismicio/client";
@@ -30,8 +33,8 @@ export function prismicIOFileTemplate({
 			 * @param config - Configuration for the Prismic client.
 			 */
 			export const createClient = ({ cookies, ...config }: CreateClientConfig = {}) => {
-				const client = baseCreateClient(${endpoint}, {
-					routes: prismicConfig.routes,
+				const client = baseCreateClient(repositoryName, {
+					${clientOptions}
 					...config,
 				});
 
@@ -61,8 +64,8 @@ export function prismicIOFileTemplate({
 		 * @param {import('@prismicio/svelte/kit').CreateClientConfig} config - Configuration for the Prismic client.
 		 */
 		export const createClient = ({ cookies, ...config } = {}) => {
-			const client = baseCreateClient(${endpoint}, {
-				routes: prismicConfig.routes,
+			const client = baseCreateClient(repositoryName, {
+				${clientOptions}
 				...config,
 			});
 
