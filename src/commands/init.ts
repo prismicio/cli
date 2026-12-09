@@ -46,6 +46,7 @@ import {
 	UnknownProjectRootError,
 	updateConfig,
 } from "../project";
+import { trackUser } from "../tracking";
 import { createRepo } from "./repo-create";
 
 const config = {
@@ -147,7 +148,7 @@ export default createCommand(config, async ({ values }) => {
 
 	const host = await getHost();
 	try {
-		await getUserProfile({ getToken, host });
+		trackUser(await getUserProfile({ getToken, host }));
 	} catch (error) {
 		if (error instanceof UnauthorizedRequestError || error instanceof ForbiddenRequestError) {
 			if (env.PRISMIC_TOKEN) throw error;
