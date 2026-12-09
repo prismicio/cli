@@ -146,7 +146,9 @@ export async function getClientEndpointStep(clientFile: string): Promise<string 
 	const contents = await readFile(new URL(clientFile, await findProjectRoot()), "utf8").catch(
 		() => "",
 	);
-	if (!contents || contents.includes("documentAPIEndpoint")) return;
+	if (!contents || contents.includes("documentAPIEndpoint") || contents.includes(`.cdn.${host}`)) {
+		return;
+	}
 	return dedent`
 		Action required: point the Prismic client in ${clientFile} at ${host}.
 
