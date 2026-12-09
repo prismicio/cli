@@ -32,7 +32,7 @@ import {
 import { diffModels, getLegacySlices, getRemoteModels } from "../lib/prismic/models";
 import { completeOnboardingSteps } from "../lib/prismic/onboarding";
 import { ForbiddenRequestError, UnauthorizedRequestError } from "../lib/request";
-import { sentryCaptureError } from "../lib/sentry";
+import { sentryCaptureError, sentrySetUser } from "../lib/sentry";
 import { dedent } from "../lib/string";
 import {
 	type Config,
@@ -148,7 +148,9 @@ export default createCommand(config, async ({ values }) => {
 
 	const host = await getHost();
 	try {
-		trackUser(await getUserProfile({ getToken, host }));
+		const profile = await getUserProfile({ getToken, host });
+		trackUser(profile);
+		sentrySetUser({ id: profile.shortId });
 	} catch (error) {
 		if (error instanceof UnauthorizedRequestError || error instanceof ForbiddenRequestError) {
 			if (env.PRISMIC_TOKEN) throw error;

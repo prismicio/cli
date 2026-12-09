@@ -194,7 +194,8 @@ async function main(): Promise<void> {
 				sentrySetUser({ id: knownUserId });
 			} else if (command !== "login" && command !== "init") {
 				// Unlike the summary above, this can read the keychain, so it runs once per
-				// login. `login` and `init` skip it: their --region can change the host.
+				// login. `login` and `init` skip it because their --region can change the host
+				// after this point. They identify the user from their own profile request.
 				getUserProfile({ getToken, host })
 					.then((profile) => {
 						trackUser(profile);

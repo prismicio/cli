@@ -31,6 +31,7 @@ import { CommandError } from "./lib/command";
 import { type Lock, LockTimeoutError } from "./lib/lock";
 import { createGuest, getUserProfile, isGuestClaimed, validateToken } from "./lib/prismic/client";
 import { ForbiddenRequestError, UnauthorizedRequestError } from "./lib/request";
+import { sentrySetUser } from "./lib/sentry";
 import { dedent } from "./lib/string";
 import { appendTrailingSlash } from "./lib/url";
 import { readConfig } from "./project";
@@ -549,6 +550,7 @@ async function completeLogin(login: Login, options: { browser: boolean }): Promi
 	await forgetTrackedUser();
 	const profile = await getUserProfile({ getToken: async () => saved.token, host: login.host });
 	trackUser(profile);
+	sentrySetUser({ id: profile.shortId });
 	return { ...saved, status: "logged-in", email: profile.email };
 }
 
