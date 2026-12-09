@@ -1,7 +1,6 @@
 import type { DynamicCustomTypeModel } from "@prismicio/types-internal";
 import { pascalCase } from "change-case";
 
-import { DEFAULT_PRISMIC_HOST, getDocumentApiEndpoint } from "../env";
 import { dedent } from "../lib/string";
 
 const SLICE_MARKUP = dedent`
@@ -368,18 +367,14 @@ export function prismicIOFileTemplate({
 	appRouter,
 	cacheComponents,
 	hasSrcDirectory,
-	host,
+	endpoint,
 }: {
 	typescript: boolean;
 	appRouter: boolean;
 	cacheComponents: boolean;
 	hasSrcDirectory: boolean;
-	host: string;
+	endpoint: string;
 }): string {
-	const endpoint =
-		host === DEFAULT_PRISMIC_HOST
-			? "repositoryName"
-			: `\`${getDocumentApiEndpoint("${repositoryName}", host)}\``;
 	const configImportPath = `${hasSrcDirectory ? ".." : "."}/prismic.config.json`;
 
 	let importsContents: string;

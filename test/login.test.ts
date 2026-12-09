@@ -213,6 +213,19 @@ it("explains a login that isn't set up", async ({ expect, host, prismic, logout 
 	);
 });
 
+it("logs in to the region given with --region", async ({ expect, prismic, logout }) => {
+	await logout();
+	const { stderr, exitCode } = await prismic("login", ["--region", "eu"], {
+		nodeOptions: { env: { PRISMIC_AUTH0_CLIENT_ID: "unknown-client" } },
+	});
+	expect(exitCode).toBe(1);
+	expect(stderr).toContain("Login isn't set up correctly for eu.prismic.io");
+
+	const invalid = await prismic("login", ["--region", "fr"]);
+	expect(invalid.exitCode).toBe(1);
+	expect(invalid.stderr).toContain("--region must be us or eu.");
+});
+
 it("revokes the previous session after a new login", async ({ expect, prismic, login, auth0 }) => {
 	const refreshToken = auth0.issueRefreshToken();
 	await login({ refreshToken });

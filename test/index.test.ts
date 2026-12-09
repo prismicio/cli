@@ -53,16 +53,6 @@ it("accepts --user-intent and --task-id on every command", async ({ expect, pris
 	expect(router.stdout).toContain("prismic repo <command> [options]");
 });
 
-it("accepts --region before or after the command", async ({ expect, prismic }) => {
-	const before = await prismic("--region", ["eu", "task-id"]);
-	expect(before.exitCode, before.stderr).toBe(0);
-	const after = await prismic("task-id", ["--region=eu"]);
-	expect(after.exitCode, after.stderr).toBe(0);
-	const invalid = await prismic("task-id", ["--region", "fr"]);
-	expect(invalid.exitCode).toBe(1);
-	expect(invalid.stderr).toContain("--region must be us or eu");
-});
-
 it("still accepts --analytics-intent and --analytics-task-id", async ({ expect, prismic }) => {
 	const agent = { nodeOptions: { env: { AI_AGENT: "test-agent" } } };
 	const { stdout: id } = await prismic("task-id", [], agent);

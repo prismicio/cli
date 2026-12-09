@@ -46,12 +46,12 @@ const REFRESH_MARGIN_MS = 5 * 60 * 1000;
 // Auth0's device codes expire after 15 minutes.
 const LOGIN_WAIT_MS = 15 * 60 * 1000;
 const PENDING_POLL_MS = 1000;
-const LOGIN_PARAMS = { audience: "prismic.io", scope: "openid profile email offline_access" };
+const LOGIN_SCOPE = "openid profile email offline_access";
 const LEGACY_AUTH_FILE_PATH = new URL(".prismic", appendTrailingSlash(pathToFileURL(homedir())));
 
 type Login = {
 	host: string;
-	auth0: Auth0Config;
+	auth0: Auth0Config & { audience: string };
 	startedAt: number;
 	resumed: boolean;
 	/** A login saved by another command meanwhile changes it. */
@@ -473,14 +473,22 @@ export function getApiUrl(host: string): URL {
 }
 
 // Native client IDs are public.
-function getAuth0Config(host: string): Auth0Config | undefined {
+function getAuth0Config(host: string): (Auth0Config & { audience: string }) | undefined {
 	// Tests use a fake Auth0 server. Releases drop this branch, so a stray
 	// variable can't send a real login to another tenant.
 	if (process.env.PROD === "false" && env.PRISMIC_AUTH0_DOMAIN) {
-		return { auth0Domain: env.PRISMIC_AUTH0_DOMAIN, clientId: env.PRISMIC_AUTH0_CLIENT_ID ?? "" };
+		return {
+			auth0Domain: env.PRISMIC_AUTH0_DOMAIN,
+			clientId: env.PRISMIC_AUTH0_CLIENT_ID ?? "",
+			audience: "prismic.io",
+		};
 	}
 	if (host === "prismic.io") {
-		return { auth0Domain: "auth0.prismic.io", clientId: "V1yuPKJOHhuHNMR4Oeo2fj5uTCfVebny" };
+		return {
+			auth0Domain: "auth0.prismic.io",
+			clientId: "V1yuPKJOHhuHNMR4Oeo2fj5uTCfVebny",
+			audience: "prismic.io",
+		};
 	}
 	if (host === "eu.prismic.io") {
 		return {
@@ -490,12 +498,17 @@ function getAuth0Config(host: string): Auth0Config | undefined {
 		};
 	}
 	if (host === "wroom.io" || host === "devops-wroom.com") {
-		return { auth0Domain: "auth0.wroom.io", clientId: "UKxsYw8EcAspkUPRvoFkrO1aj9cA3zkd" };
+		return {
+			auth0Domain: "auth0.wroom.io",
+			clientId: "UKxsYw8EcAspkUPRvoFkrO1aj9cA3zkd",
+			audience: "prismic.io",
+		};
 	}
 	if (/^[a-z0-9-]+-wroom\.com$/.test(host)) {
 		return {
 			auth0Domain: "auth0.platform-wroom.com",
 			clientId: "Opbx7JjftGb5sgjIWKVx0XDBSrW37say",
+			audience: "prismic.io",
 		};
 	}
 }
@@ -577,7 +590,7 @@ async function startLogin(login: Login): Promise<StartedLogin> {
 			return { status: "saved", token, store: current.store, storeReason: current.storeReason };
 		}
 
-		const params = { ...LOGIN_PARAMS, audience: login.auth0.audience ?? LOGIN_PARAMS.audience };
+		const params = { audience: login.auth0.audience, scope: LOGIN_SCOPE };
 		const pending = { ...(await startDeviceLogin(params, login.auth0)), host: login.host };
 		login.pending = pending;
 		login.startedAt = pending.startedAt;

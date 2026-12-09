@@ -134,6 +134,12 @@ export async function writeFileIfMissing(path: URL, contents: string): Promise<v
 	await writeFileRecursive(path, contents);
 }
 
+export async function getClientEndpoint(): Promise<string> {
+	const host = await getHost();
+	if (host === DEFAULT_PRISMIC_HOST) return "repositoryName";
+	return `\`${getDocumentApiEndpoint("${repositoryName}", host)}\``;
+}
+
 // writeFileIfMissing keeps an existing client file (starters ship one), which
 // still queries prismic.io when the repository is on another host.
 export async function getClientEndpointStep(clientFile: string): Promise<string | undefined> {
@@ -150,7 +156,7 @@ export async function getClientEndpointStep(clientFile: string): Promise<string 
 		prismic.io and fail. Make the change now.
 
 		- baseCreateClient(repositoryName, {
-		+ baseCreateClient(\`${getDocumentApiEndpoint("${repositoryName}", host)}\`, {
+		+ baseCreateClient(${await getClientEndpoint()}, {
 	`;
 }
 

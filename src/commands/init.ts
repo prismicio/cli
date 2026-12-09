@@ -2,7 +2,7 @@ import { rm } from "node:fs/promises";
 
 import { type Adapter, FRAMEWORKS, getAdapter, NoSupportedFrameworkError } from "../adapters";
 import { getHost, getToken, reauthenticate } from "../auth";
-import { DEFAULT_PRISMIC_HOST, env, getDocumentApiEndpoint } from "../env";
+import { DEFAULT_PRISMIC_HOST, env, getDocumentApiEndpoint, getRegionHost } from "../env";
 import { CommandError, createCommand, exclusiveOptions, type CommandConfig } from "../lib/command";
 import {
 	getInstallCommand,
@@ -88,6 +88,10 @@ const config = {
 			short: "l",
 			description: "Master locale for a new repository (default: en-us)",
 		},
+		region: {
+			type: "string",
+			description: "Region of the repository: us or eu (default: the project's, then your login's)",
+		},
 		"no-browser": {
 			type: "boolean",
 			description: "Skip opening the browser automatically during login",
@@ -101,6 +105,7 @@ const config = {
 
 export default createCommand(config, async ({ values }) => {
 	exclusiveOptions(values, ["repo", "repo-name"]);
+	if (values.region) env.PRISMIC_HOST = getRegionHost(values.region);
 	const { repo: explicitRepo, lang, "no-browser": noBrowser, "no-setup": noSetup } = values;
 
 	let existingConfig: Config | undefined;
