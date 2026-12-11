@@ -149,6 +149,114 @@ it("doesn't count a cache lifetime as a cache", async ({ expect, prismic }) => {
 	}
 });
 
+/** Writes a passed publish test to the CLI's config directory, as `--publish-test` saves it. */
+async function rememberProof(
+	home: URL,
+	repo: string,
+	url: string,
+	evidence: { routes: string; served: string; webhooks: string[] },
+	date = new Date().toISOString(),
+): Promise<void> {
+	const proof = { date, how: "`make build`", path: "/", evidence };
+	await mkdir(new URL(".config/prismic/", home), { recursive: true });
+	await writeFile(
+		new URL(".config/prismic/publish-tests.json", home),
+		JSON.stringify({ [`${repo} ${new URL(url).origin}`]: proof }),
+	);
+}
+
+describe("with an isolated repository, for publish tests", () => {
+	it.scoped({ isolateRepo: true });
+
+	it("reuses a passed publish test while the evidence is unchanged", async ({
+		expect,
+		prismic,
+		home,
+		repo,
+	}) => {
+		const { server, url } = await serve((_request, response) => {
+			response.writeHead(200, { "Content-Type": "text/html" }).end("<h1>Home</h1>");
+		});
+		try {
+			await rememberProof(home, repo, url, { routes: "[]", served: "per-request", webhooks: [] });
+			const { stdout } = await prismic("check", [url, "--skip-draft"]);
+			const date = new Date().toISOString().slice(0, 10);
+			expect(stdout).toContain(
+				"- PASS: The page looks rendered on each request, but a publish test proved it serves stored content",
+			);
+			expect(stdout).toContain(`- PASS: Freshness proven by the publish test on ${date}`);
+			expect(stdout).not.toContain("freshness unproven");
+		} finally {
+			server.close();
+		}
+	});
+
+	it("doesn't reuse a publish test after the evidence changed", async ({
+		expect,
+		prismic,
+		home,
+		repo,
+	}) => {
+		const { server, url } = await serve((_request, response) => {
+			response.writeHead(200, { "Content-Type": "text/html" }).end("<h1>Home</h1>");
+		});
+		try {
+			await rememberProof(home, repo, url, { routes: "[]", served: "stored", webhooks: [] });
+			const changed = await prismic("check", [url, "--skip-draft"]);
+			expect(changed.exitCode, changed.stdout).toBe(1);
+			expect(changed.stdout).toContain("- FAIL: The page looks rendered on each request");
+			expect(changed.stdout).toContain(
+				"but it no longer counts: how the page is served (then: stored, now: per-request) changed since",
+			);
+			const old = new Date(Date.now() - 31 * 86_400_000).toISOString();
+			await rememberProof(
+				home,
+				repo,
+				url,
+				{ routes: "[]", served: "per-request", webhooks: [] },
+				old,
+			);
+			const expired = await prismic("check", [url, "--skip-draft"]);
+			expect(expired.stdout).toContain("it is older than 30 days");
+		} finally {
+			server.close();
+		}
+	});
+
+	it("doesn't print or run the publish test on a repository with a live site", async ({
+		expect,
+		prismic,
+		project,
+		repo,
+		token,
+		host,
+	}) => {
+		await writeLocalSlice(project, slice);
+		const { server, url } = await serve(workingSite(repo));
+		try {
+			await addPreview(`${url}/api/preview`, "Check", { repo, token, host });
+			await addPreview("https://www.example.com/api/preview", "Production", { repo, token, host });
+			await setSimulatorUrl(`${url}/slice-simulator`, { repo, token, host });
+			const { stdout, exitCode } = await prismic("check", [
+				url,
+				"--skip-draft",
+				"--publish-test",
+				"--rebuild",
+				"true",
+			]);
+			expect(exitCode, stdout).toBe(2);
+			expect(stdout).toContain(
+				"- WARN: The publish test didn't run: this production repository may have a live site",
+			);
+			expect(stdout).toContain("Next step: don't run the publish test on this repository yourself");
+			expect(stdout).toContain("Or ask the user first, and add `--allow-live-site`");
+			expect(stdout).not.toContain("Next step: run `npx prismic check");
+		} finally {
+			server.close();
+		}
+	});
+});
+
 describe("with an isolated repository", () => {
 	it.scoped({ isolateRepo: true });
 

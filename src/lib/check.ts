@@ -12,13 +12,14 @@ export const docs = (anchor: string): string => `\`${DOCS}#${anchor}\``;
 
 /**
  * The report, ending with a verdict. `nextStep` is set when nothing failed but no publish test
- * proved that published changes reach the site.
+ * proved that published changes reach the site; `proof` names the publish test that did.
  */
 export function formatReport(
 	siteUrl: string,
 	repo: string,
 	sections: Section[],
 	nextStep?: string,
+	proof?: string,
 ): string {
 	const all = sections.flatMap((section) => section.results);
 	const count = (status: Status) => all.filter((result) => result.status === status).length;
@@ -51,6 +52,7 @@ export function formatReport(
 			warned
 				? "DONE, with warnings: for each WARN, fix it or say in your final message why it doesn't apply."
 				: "DONE: all checks passed.",
+			...(proof ? [`Freshness proven by ${proof}.`] : []),
 		);
 	return lines.join("\n");
 }

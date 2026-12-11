@@ -37,6 +37,15 @@ import {
 	saveDocumentDraft,
 	setDocumentDraftStatus,
 } from "../lib/prismic/client";
+import { getUserEnvironments } from "../lib/prismic/environments";
+import {
+	type Evidence,
+	type Proof,
+	proofDate,
+	readProof,
+	saveProof,
+	staleReason,
+} from "../lib/publish-proof";
 import { findProjectRoot, readConfig } from "../project";
 
 const config = {
@@ -66,7 +75,15 @@ const config = {
 		Side effects: two new published versions in the document's history,
 		every webhook registered in Prismic (like a deploy hook) runs twice,
 		and visitors of the deployed site may see the marker briefly. Use it
-		on a development or test repository.
+		on a development or test repository, or on a Prismic environment that
+		isn't production (\`--repo <environment domain>\`). On a production
+		repository with signs of a live site (preview URLs or webhooks that
+		aren't local), it runs only with \`--allow-live-site\`, which needs the
+		user's consent.
+
+		A passed publish test is remembered for the repository and site URL (in
+		the CLI's config directory) for 30 days. Later checks count it while the
+		routes, how the page is served, and the webhooks stay the same.
 	`,
 	positionals: {
 		url: { description: "Site URL (e.g. http://localhost:3000)", required: true },
@@ -91,6 +108,11 @@ const config = {
 			type: "string",
 			description:
 				'With --publish-test: the command that rebuilds the site (static output), like "make build"',
+		},
+		"allow-live-site": {
+			type: "boolean",
+			description:
+				"With --publish-test: run it even if the production repository shows signs of a live site. Only with the user's consent",
 		},
 		"skip-draft": {
 			type: "boolean",
@@ -200,6 +222,32 @@ export default createCommand(config, async ({ positionals, values }) => {
 			return false;
 		}
 	};
+	const active = webhooks.filter(
+		(webhook) => webhook.config.active && webhook.config.documentsPublished,
+	);
+	const local = (url: string) => {
+		try {
+			return /^(localhost|127\.0\.0\.1|\[::1\]|0\.0\.0\.0)$|\.localhost$/.test(
+				new URL(url).hostname,
+			);
+		} catch {
+			return true;
+		}
+	};
+	const liveSigns = [
+		...previewConfigs.filter((p) => !local(p.url)).map((p) => `preview URL ${p.url}`),
+		...active.filter((w) => !local(w.config.url)).map((w) => `webhook ${w.config.url}`),
+	];
+	// Environments: a publish test on one that isn't production can't reach the live site.
+	const environments = liveSigns.length ? await getUserEnvironments(api).catch(() => []) : [];
+	const environment = environments.find((e) => e.domain === repo);
+	const otherEnvironments = environments.filter((e) => e.domain !== repo && e.kind !== "prod");
+	const liveRisk = liveSigns.length > 0 && (environment?.kind ?? "prod") === "prod";
+	const remembered = await readProof(repo, site.href).catch(() => undefined);
+	let evidence: Evidence | undefined;
+	let reuse: Proof | undefined;
+	let staleWhy: string | undefined;
+
 	const register = docs("register-urls-with-prismic");
 	const previewConfig =
 		previewConfigs.find((p) => sameOrigin(p.url)) ?? previewConfigs.find((p) => sameHost(p.url));
@@ -373,6 +421,18 @@ export default createCommand(config, async ({ positionals, values }) => {
 		const again = await getPage(page.url);
 		const cache = classifyCaching(again.headers, again.body);
 		const architecture = docs("choose-an-architecture");
+		if (!cache.devServer) builtFile = await buildOutputFile(again.url.pathname, again.body);
+		evidence = {
+			routes: JSON.stringify(routes),
+			served: cache.devServer
+				? "dev-server"
+				: builtFile || cache.kind === "cached"
+					? "stored"
+					: "per-request",
+			webhooks: active.map((webhook) => webhook.config.url).sort(),
+		};
+		staleWhy = remembered && staleReason(remembered, evidence);
+		reuse = remembered && !staleWhy ? remembered : undefined;
 		if (cache.devServer)
 			caching.results.push(
 				warn(
@@ -381,11 +441,18 @@ export default createCommand(config, async ({ positionals, values }) => {
 					cache.evidence,
 				),
 			);
-		else if ((builtFile = await buildOutputFile(again.url.pathname, again.body)))
+		else if (builtFile)
 			caching.results.push(pass("The page comes from build output", `same HTML as ${builtFile}`));
 		else if (cache.kind === "cached")
 			caching.results.push(
 				pass("The page comes from a cache or from build output", cache.evidence),
+			);
+		else if (reuse && !values["publish-test"])
+			caching.results.push(
+				pass(
+					"The page looks rendered on each request, but a publish test proved it serves stored content",
+					`${reuse.how}, on ${proofDate(reuse)}; ${cache.evidence}`,
+				),
 			);
 		// With --publish-test, the publish test below decides: headers can't show build-time data.
 		else if (!values["publish-test"])
@@ -399,9 +466,6 @@ export default createCommand(config, async ({ positionals, values }) => {
 	}
 
 	// Webhook: Prismic tells the site, or the host's deploy hook, about publishes.
-	const active = webhooks.filter(
-		(webhook) => webhook.config.active && webhook.config.documentsPublished,
-	);
 	caching.results.push(
 		active.length
 			? pass(
@@ -488,7 +552,16 @@ export default createCommand(config, async ({ positionals, values }) => {
 
 	// Publish test: a published change must wait for the webhook or the rebuild, then show.
 	let proven = false;
-	if (values["publish-test"]) {
+	let proof: string | undefined;
+	if (values["publish-test"] && liveRisk && !values["allow-live-site"]) {
+		caching.results.push(
+			warn(
+				"The publish test didn't run: this production repository may have a live site",
+				"see the next step below.",
+				liveSigns.join(", "),
+			),
+		);
+	} else if (values["publish-test"]) {
 		const rebuild = values.rebuild;
 		const refresh = async (): Promise<string | undefined> => {
 			if (rebuild) {
@@ -517,7 +590,31 @@ export default createCommand(config, async ({ positionals, values }) => {
 			const results = await checkPublish({ api, cdn, page, document, refresh, how });
 			caching.results.push(...results);
 			proven = results.every((result) => result.status === "PASS");
+			const ran = results.some((result) => !/didn't run|couldn't refresh/.test(result.title));
+			if (proven && evidence) {
+				const date = new Date().toISOString();
+				await saveProof(repo, site.href, { date, how, path: page.url.pathname, evidence }).catch(
+					() => undefined,
+				);
+				proof = `the publish test of this run (${how})`;
+			} else if (ran) await saveProof(repo, site.href, undefined).catch(() => undefined);
 		}
+	} else if (remembered && staleWhy) {
+		caching.results.push(
+			warn(
+				`An earlier publish test passed on ${proofDate(remembered)}, but it no longer counts: ${staleWhy}`,
+				"run the publish test again (the next step below says how).",
+			),
+		);
+	} else if (reuse) {
+		proven = true;
+		proof = `the publish test on ${proofDate(reuse)} (${reuse.how}, page ${reuse.path})`;
+		caching.results.push(
+			pass(
+				`Freshness proven by the publish test on ${proofDate(reuse)}`,
+				`${reuse.how}, page ${reuse.path}; the routes, how the page is served, and the publish webhooks are unchanged since. Run \`--publish-test\` again after changing how pages are fetched, cached, or rebuilt`,
+			),
+		);
 	}
 
 	// Slice simulator: it renders each local slice from the `state` query parameter.
@@ -616,27 +713,27 @@ export default createCommand(config, async ({ positionals, values }) => {
 		: builtFile || webhookPaths.size === 0
 			? '--rebuild "<the command that rebuilds the build output>"'
 			: `--webhook ${[...webhookPaths][0]}`;
-	const local = (url: string) => {
-		try {
-			return /^(localhost|127\.0\.0\.1|\[::1\]|0\.0\.0\.0)$|\.localhost$/.test(
-				new URL(url).hostname,
-			);
-		} catch {
-			return true;
-		}
-	};
-	const liveSigns = [
-		...previewConfigs.filter((p) => !local(p.url)).map((p) => `preview URL ${p.url}`),
-		...active.filter((w) => !local(w.config.url)).map((w) => `webhook ${w.config.url}`),
-	];
+	const staticHint =
+		builtFile || webhookPaths.size === 0
+			? " (static output; with cached server rendering, use `--webhook <path of your webhook route>` instead)"
+			: "";
+	const what =
+		"It publishes a marker change to one document, checks that the page changes only after the rebuild or webhook call, then publishes the original back.";
+	const environmentList = otherEnvironments.map((e) => `\`${e.domain}\` (${e.kind})`).join(", ");
 	const nextStep = proven
 		? undefined
-		: `run \`${command} ${refreshOption}\`${builtFile || webhookPaths.size === 0 ? " (static output; with cached server rendering, use `--webhook <path of your webhook route>` instead)" : ""}. It publishes a marker change to one document, checks that the page changes only after the rebuild or webhook call, then publishes the original back. ${
-				liveSigns.length
-					? `This repository may have a live site (${liveSigns.join(", ")}): run it only if visitors seeing the marker for a few minutes is acceptable, like on a development environment. Otherwise, say in your final message how the code refreshes pages on publish.`
-					: "This repository shows no sign of a live site (its preview URLs are local, and no webhook goes elsewhere), so the publish test is safe to run here."
-			}`;
-	console.info(formatReport(site.href, repo, sections, nextStep));
+		: liveRisk
+			? `don't run the publish test on this repository yourself: it is the production repository and may have a live site (${liveSigns.join(", ")}), whose visitors would see the marker. ${
+					otherEnvironments.length
+						? `Run it against a Prismic environment instead: this repository has ${environmentList}. Run a copy of the site that reads that environment (\`prismic env set <domain>\` says how), then \`npx prismic check <its URL> --repo <domain> --publish-test\` with \`--rebuild\` or \`--webhook\`.`
+						: "Run it against a Prismic environment that isn't production if the repository has one (`prismic env list`), with `--repo <environment domain>`."
+				} Or ask the user first, and add \`--allow-live-site\` only with their consent. Until then, end your final message with \`NOT DONE: freshness unproven\`, and say how the code refreshes pages on publish.`
+			: `run \`${command} ${refreshOption}\`${staticHint}. ${what} ${
+					liveSigns.length
+						? `This is the \`${environment?.name ?? repo}\` environment (${environment?.kind}), not production, so the publish test is safe to run here.`
+						: "This repository shows no sign of a live site (its preview URLs are local, and no webhook goes elsewhere), so the publish test is safe to run here."
+				}`;
+	console.info(formatReport(site.href, repo, sections, nextStep, proof));
 	if (sections.some((section) => section.results.some((result) => result.status === "FAIL")))
 		process.exitCode = 1;
 	else if (nextStep) process.exitCode = 2;
