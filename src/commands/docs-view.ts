@@ -62,7 +62,7 @@ export default createCommand(config, async ({ positionals, values }) => {
 	console.info(markdown);
 });
 
-function extractSection(markdown: string, anchor: string): string | undefined {
+export function extractSection(markdown: string, anchor: string): string | undefined {
 	const lines = markdown.split("\n");
 	const slugger = new GithubSlugger();
 

@@ -264,19 +264,7 @@ export class Adapter {
 	}
 
 	async getTypes(): Promise<string> {
-		return generateTypes({
-			customTypeModels: (await this.getCustomTypes()).map(({ model }) => ({
-				...model,
-				label: model.label ?? null,
-			})),
-			sharedSliceModels: (await this.getSlices()).map((slice) => slice.model),
-			clientIntegration: {
-				includeContentNamespace: true,
-				includeCreateClientInterface: true,
-			},
-			cache: true,
-			typesProvider: "@prismicio/client",
-		});
+		return modelTypes(await this.getModels());
 	}
 
 	// Called after every model change. Queues the types update for the agent.
@@ -304,6 +292,20 @@ export class Adapter {
 		}
 		return undefined;
 	}
+}
+
+/** The TypeScript types of a repository's models, for `prismicio-types.d.ts`. */
+export function modelTypes({ customTypes, slices }: Models): string {
+	return generateTypes({
+		customTypeModels: customTypes.map((model) => ({ ...model, label: model.label ?? null })),
+		sharedSliceModels: slices,
+		clientIntegration: {
+			includeContentNamespace: true,
+			includeCreateClientInterface: true,
+		},
+		cache: true,
+		typesProvider: "@prismicio/client",
+	});
 }
 
 async function readModels<T extends { id: string }>(libraries: URL[]): Promise<ModelMeta<T>[]> {

@@ -297,11 +297,12 @@ export function cacheHeaderShape(headers: Headers): string {
 }
 
 /** How a page's second response was served, from its headers. Headers can't prove a page isn't cached. */
+/** Signs in a page's HTML that a development server served it. */
+export const DEV_SERVER =
+	/\/@vite\/client|webpack-hmr|__nextDevClientId|turbopack-hmr|\[turbopack\]_browser_dev|_next\/static\/chunks\/[^"]*hmr|livereload\.js|__hugo_livereload/i;
+
 export function classifyCaching(headers: Headers, html: string): Caching {
-	const devServer =
-		/\/@vite\/client|webpack-hmr|__nextDevClientId|turbopack-hmr|\[turbopack\]_browser_dev|_next\/static\/chunks\/[^"]*hmr|livereload\.js|__hugo_livereload/i.test(
-			html,
-		);
+	const devServer = DEV_SERVER.test(html);
 	const evidence: string[] = [];
 	for (const name of CACHE_HEADERS) {
 		const value = headers.get(name);
