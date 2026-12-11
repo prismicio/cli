@@ -731,7 +731,7 @@ export default createCommand(config, async ({ positionals, values }) => {
 					otherEnvironments.length
 						? `Run it against a Prismic environment instead: this repository has ${environmentList}. Run a copy of the site that reads that environment (\`prismic env set <domain>\` says how), then \`npx prismic check <its URL> --repo <domain> --publish-test\` with \`--rebuild\` or \`--webhook\`.`
 						: "Run it against a Prismic environment that isn't production if the repository has one (`prismic env list`), with `--repo <environment domain>`."
-				} Or ask the user first, and add \`--allow-live-site\` only with their consent. Until then, end your final message with \`NOT DONE: freshness unproven\`, and say how the code refreshes pages on publish.`
+				} Or ask the user first, and add \`--allow-live-site\` only with their consent. Until then, don't finish as done: end your final message with the line \`NOT DONE: freshness unproven\`, say how the code refreshes pages on publish, and ask the user one question: may you run the publish test on this repository (visitors may see a marker for about a minute), or which Prismic environment should you use instead?`
 			: `run \`${command} ${refreshOption}\`${staticHint}. ${what} ${
 					liveSigns.length
 						? `This is the \`${environment?.name ?? repo}\` environment (${environment?.kind}), not production, so the publish test is safe to run here.`
