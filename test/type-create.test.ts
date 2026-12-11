@@ -1,6 +1,3 @@
-import { mkdir, writeFile } from "node:fs/promises";
-import { sep } from "node:path";
-
 import { snakeCase } from "change-case";
 
 import { buildCustomType, it, readLocalCustomType, writeLocalCustomType } from "./it";
@@ -73,12 +70,9 @@ it("creates a custom type with a custom id", async ({ expect, prismic, project }
 	expect(created.id).toBe(id);
 });
 
-it("keeps an existing page file", async ({ expect, prismic, project }) => {
+it("prints the page to write for a page type", async ({ expect, prismic }) => {
 	const { label } = buildCustomType({ format: "page" });
 	const id = snakeCase(label!);
-	const path = `app/${id.replaceAll("_", "-")}/[uid]/page.jsx`;
-	await mkdir(new URL(".", new URL(path, project)), { recursive: true });
-	await writeFile(new URL(path, project), "// existing page");
 
 	const { stdout, stderr, exitCode } = await prismic("type", [
 		"create",
@@ -87,11 +81,8 @@ it("keeps an existing page file", async ({ expect, prismic, project }) => {
 		"page",
 	]);
 	expect(exitCode, stderr).toBe(0);
-	expect(stdout).toContain(
-		`Skipped ${path.replaceAll("/", sep)} (already exists). Run \`prismic gen page ${id}\` to get the code.`,
-	);
-
-	await expect(project).toHaveFile(path, { contains: "// existing page" });
+	expect(stdout).toContain(`## Write the page for the "${label}" page type (id: \`${id}\`)`);
+	expect(stdout).toContain(`getByUID("${id}", uid)`);
 });
 
 it("rejects invalid --format", async ({ expect, prismic }) => {

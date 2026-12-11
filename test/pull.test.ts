@@ -1,8 +1,7 @@
-import { writeFile, mkdir } from "node:fs/promises";
+import { writeFile } from "node:fs/promises";
 import { sep } from "node:path";
 import { fileURLToPath } from "node:url";
 
-import { pascalCase } from "change-case";
 import { x } from "tinyexec";
 import { describe } from "vitest";
 
@@ -12,7 +11,6 @@ import {
 	it,
 	readLocalCustomType,
 	readLocalSlice,
-	readLocalSlices,
 	writeLocalCustomType,
 	writeLocalSlice,
 } from "./it";
@@ -118,32 +116,6 @@ it(
 );
 
 it(
-	"pulls new slices into the first configured library",
-	{ concurrent: false },
-	async ({ expect, project, prismic, repo, token, host }) => {
-		const slice = buildSlice();
-
-		await writeFile(
-			new URL("prismic.config.json", project),
-			JSON.stringify({
-				repositoryName: repo,
-				libraries: ["./slices/blog", "./slices/features"],
-			}),
-		);
-
-		await insertSlice(slice, { repo, token, host });
-
-		const { stderr, exitCode } = await prismic("pull", ["--repo", repo]);
-		expect(exitCode, stderr).toBe(0);
-
-		const sliceDirectoryName = pascalCase(slice.name);
-		await expect(project).toContainSlice(slice);
-		await expect(project).toHaveFile(`slices/blog/${sliceDirectoryName}/model.json`);
-		await expect(project).not.toHaveFile(`slices/${sliceDirectoryName}/model.json`);
-	},
-);
-
-it(
 	"removes deleted slice and updates index on re-pull",
 	{ concurrent: false },
 	async ({ expect, project, prismic, repo, token, host }) => {
@@ -184,14 +156,12 @@ it(
 		const customType = buildCustomType({ format: "page", repeatable: true });
 		await insertCustomType(customType, { repo, token, host });
 
-		const { stderr, exitCode } = await prismic("pull", ["--repo", repo]);
+		const { stdout, stderr, exitCode } = await prismic("pull", ["--repo", repo]);
 		expect(exitCode, stderr).toBe(0);
 
 		const expectedSegment = customType.id.replaceAll("_", "-").toLowerCase();
 		await expect(project).toHaveRoute({ type: customType.id, path: `/${expectedSegment}/:uid` });
-		await expect(project).toHaveFile(`app/${expectedSegment}/[uid]/page.jsx`, {
-			contains: `getByUID("${customType.id}"`,
-		});
+		expect(stdout).toContain(`getByUID("${customType.id}", uid)`);
 	},
 );
 
@@ -202,14 +172,12 @@ it(
 		const customType = buildCustomType({ format: "page", repeatable: false });
 		await insertCustomType(customType, { repo, token, host });
 
-		const { stderr, exitCode } = await prismic("pull", ["--repo", repo]);
+		const { stdout, stderr, exitCode } = await prismic("pull", ["--repo", repo]);
 		expect(exitCode, stderr).toBe(0);
 
 		const expectedSegment = customType.id.replaceAll("_", "-").toLowerCase();
 		await expect(project).toHaveRoute({ type: customType.id, path: `/${expectedSegment}` });
-		await expect(project).toHaveFile(`app/${expectedSegment}/page.jsx`, {
-			contains: `getSingle("${customType.id}"`,
-		});
+		expect(stdout).toContain(`getSingle("${customType.id}")`);
 	},
 );
 
@@ -223,9 +191,7 @@ it(
 		const { stderr, exitCode } = await prismic("pull", ["--repo", repo]);
 		expect(exitCode, stderr).toBe(0);
 
-		const expectedSegment = customType.id.replaceAll("_", "-").toLowerCase();
 		await expect(project).not.toHaveRoute({ type: customType.id });
-		await expect(project).not.toHaveFile(`app/${expectedSegment}/page.jsx`);
 	},
 );
 
@@ -417,7 +383,7 @@ describe("with an isolated repository", () => {
 		expect(JSON.stringify(sliceAfter)).toBe(JSON.stringify(writtenSlice));
 	});
 
-	it("refuses to pull a slice into another slice's directory", async ({
+	it("pulls slices with the same name into separate files", async ({
 		expect,
 		project,
 		prismic,
@@ -434,11 +400,9 @@ describe("with an isolated repository", () => {
 		]);
 
 		const { stderr, exitCode } = await prismic("pull", ["--repo", repo]);
-		expect(exitCode).toBe(1);
-		expect(stderr).toContain(
-			`A slice already exists at ${["slices", sliceA.name, ""].join(sep)} (id: `,
-		);
-		expect(await readLocalSlices(project)).toHaveLength(1);
+		expect(exitCode, stderr).toBe(0);
+		await expect(project).toContainSlice(sliceA);
+		await expect(project).toContainSlice(sliceB);
 	});
 });
 
@@ -459,13 +423,13 @@ it(
 		await x("git", ["add", "."], { nodeOptions: { cwd } });
 		await x("git", ["commit", "-q", "-m", "init"], { nodeOptions: { cwd } });
 
-		const modelPath = new URL(`customtypes/${customType.id}/index.json`, project);
+		const modelPath = new URL(`.prismic/types/${customType.id}.json`, project);
 		await writeFile(modelPath, JSON.stringify({ ...customType, label: "Edited locally" }, null, 2));
 
 		const second = await prismic("pull", ["--repo", repo]);
 		expect(second.exitCode).toBe(1);
 		expect(second.stderr).toContain("uncommitted");
-		expect(second.stderr).toContain(`customtypes/${customType.id}/index.json`.replaceAll("/", sep));
+		expect(second.stderr).toContain(`.prismic/types/${customType.id}.json`.replaceAll("/", sep));
 	},
 );
 
@@ -496,31 +460,5 @@ it(
 		expect(second.exitCode).toBe(1);
 		expect(second.stderr).toContain("--force");
 		await expect(project).toContainSlice(sliceB);
-	},
-);
-
-it(
-	"does not overwrite existing page file",
-	{ concurrent: false },
-	async ({ expect, project, prismic, repo, token, host }) => {
-		const customType = buildCustomType({ format: "page", repeatable: false });
-		await insertCustomType(customType, { repo, token, host });
-
-		// Create the page file manually before pulling
-		const expectedSegment = customType.id.replaceAll("_", "-").toLowerCase();
-		const pagePath = new URL(`app/${expectedSegment}/page.jsx`, project);
-		const originalContent = "// existing page content";
-		await mkdir(new URL(".", pagePath), { recursive: true });
-		await writeFile(pagePath, originalContent);
-
-		const { stdout, stderr, exitCode } = await prismic("pull", ["--repo", repo]);
-		expect(exitCode, stderr).toBe(0);
-		expect(stdout).toContain(
-			`Skipped ${["app", expectedSegment, "page.jsx"].join(sep)} (already exists). Run \`prismic gen page ${customType.id}\` to get the code.`,
-		);
-
-		await expect(project).toHaveFile(`app/${expectedSegment}/page.jsx`, {
-			contains: originalContent,
-		});
 	},
 );

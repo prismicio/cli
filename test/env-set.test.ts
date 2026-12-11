@@ -1,6 +1,6 @@
-import { mkdir, readFile, writeFile } from "node:fs/promises";
+import { readFile, writeFile } from "node:fs/promises";
 
-import { it, useSvelteKit } from "./it";
+import { it } from "./it";
 
 it("supports --help", async ({ expect, prismic }) => {
 	const { stdout, exitCode } = await prismic("env", ["set", "--help"]);
@@ -12,7 +12,7 @@ it("supports --help", async ({ expect, prismic }) => {
 // one. It should write the environment's domain to .env.local as the active
 // repository. The test repository only has production, so it can't be covered yet.
 
-it("clears the active environment when setting to production", async ({
+it("asks to remove the environment variable when setting to production", async ({
 	expect,
 	prismic,
 	project,
@@ -23,32 +23,11 @@ it("clears the active environment when setting to production", async ({
 
 	const { stdout, exitCode } = await prismic("env", ["set", repo]);
 	expect(exitCode).toBe(0);
-	expect(stdout).toContain("production");
-
-	const after = await readFile(path, "utf8");
-	expect(after).not.toContain("NEXT_PUBLIC_PRISMIC_ENVIRONMENT");
-	expect(after).not.toContain("my-stage-env");
-});
-
-it("asks for the Prismic environment variable in a SvelteKit env file", async ({
-	expect,
-	prismic,
-	project,
-	repo,
-}) => {
-	await useSvelteKit(project);
-	await mkdir(new URL("src/", project), { recursive: true });
-	await writeFile(new URL("src/env.ts", project), "export const variables = {};\n");
-
-	const { stdout, exitCode } = await prismic("env", ["set", repo]);
-	expect(exitCode).toBe(0);
-	expect(stdout).toContain("Action required: add PUBLIC_PRISMIC_ENVIRONMENT to src/env.ts.");
-});
-
-it("prints setup instructions", async ({ expect, prismic, repo }) => {
-	const { stdout, exitCode } = await prismic("env", ["set", repo]);
-	expect(exitCode).toBe(0);
-	expect(stdout).toContain("Action required: add <PrismicPreview> to your root layout.");
+	expect(stdout).toContain("## Select the environment");
+	expect(stdout).toContain(
+		`Remove the \`PRISMIC_ENVIRONMENT\` environment variable so the website uses the production environment "${repo}".`,
+	);
+	expect(await readFile(path, "utf8")).toBe("NEXT_PUBLIC_PRISMIC_ENVIRONMENT=my-repo-staging");
 });
 
 it("rejects an unknown environment", async ({ expect, prismic }) => {

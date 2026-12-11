@@ -25,14 +25,6 @@ it("creates a repository", async ({ expect, prismic, token, host, password, onTe
 	expect(repository.quotas?.sliceMachineEnabled).toBe(true);
 });
 
-it("fails outside a supported framework project", async ({ expect, prismic, home }) => {
-	const { stderr, exitCode } = await prismic("repo", ["create"], {
-		nodeOptions: { cwd: fileURLToPath(home) },
-	});
-	expect(exitCode).toBe(1);
-	expect(stderr).toContain("No supported framework found");
-});
-
 it("creates a repository with --framework outside a project", async ({
 	expect,
 	prismic,

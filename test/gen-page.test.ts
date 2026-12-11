@@ -1,7 +1,6 @@
-import { mkdir, writeFile } from "node:fs/promises";
-import { sep } from "node:path";
+import { readdir, writeFile } from "node:fs/promises";
 
-import { buildCustomType, it, useSvelteKit, writeLocalCustomType } from "./it";
+import { buildCustomType, it, writeLocalCustomType } from "./it";
 
 it("supports --help", async ({ expect, prismic }) => {
 	const { stdout, stderr, exitCode } = await prismic("gen", ["page", "--help"]);
@@ -9,60 +8,46 @@ it("supports --help", async ({ expect, prismic }) => {
 	expect(stdout).toContain("prismic gen page <type-id> [options]");
 });
 
-it("writes a missing page", async ({ expect, project, prismic }) => {
+it("prints the requirements of a page without writing files", async ({
+	expect,
+	project,
+	prismic,
+}) => {
 	const customType = buildCustomType({ format: "page", repeatable: false });
 	await writeLocalCustomType(project, customType);
+	const before = await readdir(project, { recursive: true });
 
 	const { stdout, stderr, exitCode } = await prismic("gen", ["page", customType.id]);
 	expect(exitCode, stderr).toBe(0);
-	expect(stdout).toContain(`Generated the page for "${customType.id}"`);
+	expect(stdout).toContain(`## Write the page for the "${customType.label}" page type`);
+	expect(stdout).toContain(`getSingle("${customType.id}")`);
+	expect(stdout).toContain(`[[at(document.type, "${customType.id}")]]`);
+	expect(await readdir(project, { recursive: true })).toEqual(before);
+});
 
-	await expect(project).toHaveFile(`app/${customType.id.toLowerCase()}/page.jsx`, {
-		contains: `getSingle("${customType.id}"`,
+it("fetches a repeatable page by its UID", async ({ expect, project, prismic }) => {
+	const customType = buildCustomType({ format: "page", repeatable: true });
+	await writeLocalCustomType(project, customType);
+
+	const { stdout } = await prismic("gen", ["page", customType.id]);
+	expect(stdout).toContain(`getByUID("${customType.id}", uid)`);
+	expect(stdout).toContain(`[[at(my.${customType.id}.uid, "<uid>")]]`);
+	expect(stdout).toContain("Generate or route one page for each document.");
+});
+
+it("prints inline Next.js code with PRISMIC_REFERENCE_MODE=nextjs", async ({
+	expect,
+	project,
+	prismic,
+}) => {
+	const customType = buildCustomType({ format: "page", repeatable: false });
+	await writeLocalCustomType(project, customType);
+
+	const { stdout } = await prismic("gen", ["page", customType.id], {
+		nodeOptions: { env: { PRISMIC_REFERENCE_MODE: "nextjs" } },
 	});
-});
-
-it("writes SvelteKit 3 pages that import from #lib", async ({ expect, project, prismic }) => {
-	await useSvelteKit(project);
-	const customType = buildCustomType({ format: "page", repeatable: false });
-	await writeLocalCustomType(project, customType);
-
-	const { stderr, exitCode } = await prismic("gen", ["page", customType.id]);
-	expect(exitCode, stderr).toBe(0);
-	await expect(project).toHaveFile(
-		`src/routes/[[preview=preview]]/${customType.id.toLowerCase()}/+page.server.js`,
-		{ contains: 'import { createClient } from "#lib/prismicio.js";' },
-	);
-});
-
-it("writes SvelteKit 2 pages that import from $lib", async ({ expect, project, prismic }) => {
-	await useSvelteKit(project, "^2.27.0");
-	const customType = buildCustomType({ format: "page", repeatable: false });
-	await writeLocalCustomType(project, customType);
-
-	const { stderr, exitCode } = await prismic("gen", ["page", customType.id]);
-	expect(exitCode, stderr).toBe(0);
-	await expect(project).toHaveFile(
-		`src/routes/[[preview=preview]]/${customType.id.toLowerCase()}/+page.server.js`,
-		{ contains: 'import { createClient } from "$lib/prismicio";' },
-	);
-});
-
-it("prints the code for an existing page", async ({ expect, project, prismic }) => {
-	const customType = buildCustomType({ format: "page", repeatable: false });
-	await writeLocalCustomType(project, customType);
-	// create-next-app names JavaScript pages page.js, while the CLI writes page.jsx.
-	const path = `app/${customType.id.toLowerCase()}/page.js`;
-	await mkdir(new URL(".", new URL(path, project)), { recursive: true });
-	await writeFile(new URL(path, project), "// existing page");
-
-	const { stdout, stderr, exitCode } = await prismic("gen", ["page", customType.id]);
-	expect(exitCode, stderr).toBe(0);
+	expect(stdout).toContain("```tsx filename=app/");
 	expect(stdout).toContain(`getSingle("${customType.id}"`);
-	await expect(project).not.toHaveFile(`app/${customType.id.toLowerCase()}/page.jsx`);
-	expect(stdout).toContain(`Merge this into ${path.replaceAll("/", sep)}.`);
-
-	await expect(project).toHaveFile(path, { contains: "// existing page" });
 });
 
 it("errors for a non-page type", async ({ expect, project, prismic }) => {
@@ -91,12 +76,9 @@ it("uses the route from prismic.config.json", async ({ expect, project, prismic,
 		}),
 	);
 
-	const { stderr, exitCode } = await prismic("gen", ["page", customType.id]);
+	const { stdout, stderr, exitCode } = await prismic("gen", ["page", customType.id]);
 	expect(exitCode, stderr).toBe(0);
-
-	await expect(project).toHaveFile("app/articles/[uid]/page.jsx", {
-		contains: `getByUID("${customType.id}"`,
-	});
+	expect(stdout).toContain("Serve the type's documents at its route, `/articles/:uid`");
 });
 
 it("skips routes for a single document", async ({ expect, project, prismic, repo }) => {
@@ -113,28 +95,8 @@ it("skips routes for a single document", async ({ expect, project, prismic, repo
 		}),
 	);
 
-	const { stderr, exitCode } = await prismic("gen", ["page", customType.id]);
-	expect(exitCode, stderr).toBe(0);
-
-	await expect(project).toHaveFile("app/articles/[uid]/page.jsx", {
-		contains: `getByUID("${customType.id}"`,
-	});
-	await expect(project).not.toHaveFile("app/page.jsx");
-});
-
-it("treats an existing page.ts as the page", async ({ expect, project, prismic }) => {
-	const customType = buildCustomType({ format: "page", repeatable: false });
-	await writeLocalCustomType(project, customType);
-	const directory = `app/${customType.id.toLowerCase()}/`;
-	await mkdir(new URL(directory, project), { recursive: true });
-	await writeFile(new URL(`${directory}page.ts`, project), "// existing page");
-
-	const { stdout, stderr, exitCode } = await prismic("gen", ["page", customType.id]);
-	expect(exitCode, stderr).toBe(0);
-	expect(stdout).toContain(
-		`${[...directory.split("/").filter(Boolean), "page.ts"].join(sep)} already exists`,
-	);
-	await expect(project).not.toHaveFile(`${directory}page.jsx`);
+	const { stdout } = await prismic("gen", ["page", customType.id]);
+	expect(stdout).toContain("Serve the type's documents at its route, `/articles/:uid`");
 });
 
 it("uses the default path for a route with an optional param", async ({
@@ -155,25 +117,9 @@ it("uses the default path for a route with an optional param", async ({
 
 	const { stdout, stderr, exitCode } = await prismic("gen", ["page", customType.id]);
 	expect(exitCode, stderr).toBe(0);
+	const path = `/${customType.id.toLowerCase()}/:uid`;
 	expect(stdout).toContain(
-		`The route /:lang?/articles/:uid has optional or repeated params, so the page uses the default path /${customType.id.toLowerCase()}/:uid.`,
+		`The route /:lang?/articles/:uid has optional or repeated params, so the reference uses the default path ${path}.`,
 	);
-
-	await expect(project).toHaveFile(`app/${customType.id.toLowerCase()}/[uid]/page.jsx`);
-	await expect(project).not.toHaveFile("app/[lang?]/articles/[uid]/page.jsx");
-});
-
-it("writes a cached page with Cache Components", async ({ expect, project, prismic }) => {
-	await writeFile(new URL("next.config.mjs", project), "export default { cacheComponents: true };");
-	const customType = buildCustomType({ format: "page", repeatable: true });
-	await writeLocalCustomType(project, customType);
-
-	const { stderr, exitCode } = await prismic("gen", ["page", customType.id]);
-	expect(exitCode, stderr).toBe(0);
-
-	const directory = `app/${customType.id.toLowerCase()}/[uid]/`;
-	await expect(project).toHaveFile(`${directory}page.jsx`, { contains: '"use cache";' });
-	await expect(project).toHaveFile(`${directory}page.jsx`, {
-		contains: "export async function generateStaticParams()",
-	});
+	expect(stdout).toContain(`Serve the type's documents at its route, \`${path}\``);
 });

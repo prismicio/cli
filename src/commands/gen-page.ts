@@ -4,10 +4,10 @@ import { CommandError, createCommand, type CommandConfig } from "../lib/command"
 const config = {
 	name: "prismic gen page",
 	description: `
-		Generate the page files for a page type.
+		Print what the page of a page type needs: its route, how to fetch its
+		document, and its fields. The CLI does not write the page.
 
-		Uses the type's route in prismic.config.json. Existing files are not
-		changed: their generated code is printed instead.
+		Uses the type's route in prismic.config.json.
 	`,
 	positionals: {
 		"type-id": { description: "ID of the page type", required: true },

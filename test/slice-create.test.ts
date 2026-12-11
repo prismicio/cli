@@ -45,65 +45,31 @@ it("creates a slice with a custom id", async ({ expect, prismic, project }) => {
 	expect(created).toBeDefined();
 });
 
-it("quotes the slice ID in the slice index file", async ({ expect, prismic, project }) => {
+it("prints the slice component to write", async ({ expect, prismic }) => {
 	const { name, id: baseId } = buildSlice();
 	const id = `with-dash-${baseId}`;
 
-	const { stderr, exitCode } = await prismic("slice", ["create", name, "--id", id]);
+	const { stdout, stderr, exitCode } = await prismic("slice", ["create", name, "--id", id]);
 	expect(exitCode, stderr).toBe(0);
-
-	await expect(project).toHaveFile("slices/index.js", { contains: `"${id}": ${name}` });
-});
-
-it("creates a slice in the first configured library", async ({
-	expect,
-	prismic,
-	project,
-	repo,
-}) => {
-	await writeFile(
-		new URL("prismic.config.json", project),
-		JSON.stringify({
-			repositoryName: repo,
-			libraries: ["./slices/blog", "./slices/features"],
-		}),
-	);
-
-	const { name } = buildSlice();
-	const id = snakeCase(name);
-
-	const { stderr, exitCode } = await prismic("slice", ["create", name]);
-	expect(exitCode, stderr).toBe(0);
-
-	const created = await readLocalSlice(project, id);
-	expect(created).toBeDefined();
-	await expect(project).toHaveFile(`slices/blog/${name}/model.json`);
-	await expect(project).not.toHaveFile(`slices/${name}/model.json`);
+	expect(stdout).toContain(`## Write the "${name}" slice component (id: \`${id}\`)`);
 });
 
 it("refuses to replace an existing slice", async ({ expect, prismic, project }) => {
 	const { name } = buildSlice();
 	const id = snakeCase(name);
-	const message = `A slice already exists at ${["slices", name, ""].join(sep)} (id: ${id})`;
+	const message = `A slice already exists at ${[".prismic", "slices", `${id}.json`].join(sep)} (id: ${id})`;
 
 	const first = await prismic("slice", ["create", name]);
 	expect(first.exitCode, first.stderr).toBe(0);
 
 	const edited = { ...(await readLocalSlice(project, id)), description: "Edited" };
-	await writeFile(new URL(`slices/${name}/model.json`, project), JSON.stringify(edited));
-	await writeFile(new URL(`slices/${name}/index.jsx`, project), "// edited");
+	await writeFile(new URL(`.prismic/slices/${id}.json`, project), JSON.stringify(edited));
 
 	const sameId = await prismic("slice", ["create", name]);
 	expect(sameId.exitCode).toBe(1);
 	expect(sameId.stderr).toContain(message);
 
-	const otherId = await prismic("slice", ["create", name, "--id", `${id}_two`]);
-	expect(otherId.exitCode).toBe(1);
-	expect(otherId.stderr).toContain(message);
-
 	expect(await readLocalSlice(project, id)).toEqual(edited);
-	expect(await readLocalSlice(project, `${id}_two`)).toBeUndefined();
-	await expect(project).toHaveFile(`slices/${name}/index.jsx`, { contains: "// edited" });
 });
 
 it("rejects an unquoted name with spaces", async ({ expect, prismic, project }) => {

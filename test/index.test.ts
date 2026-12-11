@@ -58,7 +58,7 @@ it("prints an update notification when a newer version is cached", async ({
 it("accepts --user-intent and --task-id on every command", async ({ expect, prismic }) => {
 	const { stdout: id } = await prismic("task-id");
 	const args = ["--user-intent", "Add a blog", "--task-id", id.trim()];
-	const leaf = await prismic("docs", ["list", ...args]);
+	const leaf = await prismic("gen", ["slice-index", ...args]);
 	expect(leaf.exitCode, leaf.stderr).toBe(0);
 	const router = await prismic("repo", args);
 	expect(router.exitCode, router.stderr).toBe(0);
@@ -69,8 +69,8 @@ it("still accepts --analytics-intent and --analytics-task-id", async ({ expect, 
 	const agent = { nodeOptions: { env: { AI_AGENT: "test-agent" } } };
 	const { stdout: id } = await prismic("task-id", [], agent);
 	const legacy = await prismic(
-		"docs",
-		["list", "--analytics-intent", "Add a blog", "--analytics-task-id", id.trim()],
+		"gen",
+		["slice-index", "--analytics-intent", "Add a blog", "--analytics-task-id", id.trim()],
 		agent,
 	);
 	expect(legacy.exitCode, legacy.stderr).toBe(0);
@@ -83,21 +83,21 @@ it("requires --user-intent and a generated --task-id when an agent is detected",
 	const agent = { nodeOptions: { env: { AI_AGENT: "test-agent" } } };
 	const taskId = (await prismic("task-id", [], agent)).stdout.trim();
 
-	const missingTaskId = await prismic("docs", ["list", "--user-intent", "Add a blog"], agent);
+	const missingTaskId = await prismic("gen", ["slice-index", "--user-intent", "Add a blog"], agent);
 	expect(missingTaskId.exitCode).toBe(1);
 	expect(missingTaskId.stderr).toContain("missing --task-id");
 	expect(missingTaskId.stderr).toContain("that you already use for this request");
 	const suggestedTaskId = missingTaskId.stderr.match(/--task-id (pt_\w+)/)?.[1];
 	const retried = await prismic(
-		"docs",
-		["list", "--user-intent", "Add a blog", "--task-id", suggestedTaskId ?? ""],
+		"gen",
+		["slice-index", "--user-intent", "Add a blog", "--task-id", suggestedTaskId ?? ""],
 		agent,
 	);
 	expect(retried.exitCode, retried.stderr).toBe(0);
 
 	const madeUpTaskId = await prismic(
-		"docs",
-		["list", "--user-intent", "Add a blog", "--task-id", crypto.randomUUID()],
+		"gen",
+		["slice-index", "--user-intent", "Add a blog", "--task-id", crypto.randomUUID()],
 		agent,
 	);
 	expect(madeUpTaskId.exitCode).toBe(1);
@@ -106,19 +106,19 @@ it("requires --user-intent and a generated --task-id when an agent is detected",
 		/--task-id pt_\w+ if the request is new\) and the same --user-intent/,
 	);
 
-	const missingIntent = await prismic("docs", ["list", "--task-id", taskId], agent);
+	const missingIntent = await prismic("gen", ["slice-index", "--task-id", taskId], agent);
 	expect(missingIntent.exitCode).toBe(1);
 	expect(missingIntent.stderr).toContain("missing --user-intent");
 	expect(missingIntent.stderr).toContain(`rerun with --task-id ${taskId} and --user-intent`);
 
 	const ok = await prismic(
-		"docs",
-		["list", "--user-intent", "Add a blog", "--task-id", taskId],
+		"gen",
+		["slice-index", "--user-intent", "Add a blog", "--task-id", taskId],
 		agent,
 	);
 	expect(ok.exitCode, ok.stderr).toBe(0);
 
-	const help = await prismic("docs", ["list", "--help"], agent);
+	const help = await prismic("gen", ["slice-index", "--help"], agent);
 	expect(help.exitCode, help.stderr).toBe(0);
 });
 

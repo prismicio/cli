@@ -93,13 +93,12 @@ it("fails to continue without a session", async ({ expect, prismic }) => {
 });
 
 it("reads local models before it starts a session", async ({ expect, prismic, project }) => {
-	const slicePath = new URL("slices/Invalid/model.json", project);
-	await mkdir(new URL(".", slicePath), { recursive: true });
-	await writeFile(slicePath, "{");
+	await mkdir(new URL(".prismic/slices/", project), { recursive: true });
+	await writeFile(new URL(".prismic/slices/invalid.json", project), "{");
 
 	const { stderr, exitCode } = await prismic("dev");
 	expect(exitCode).toBe(1);
-	expect(stderr).toContain(["slices", "Invalid", "model.json:"].join(sep));
+	expect(stderr).toContain([".prismic", "slices", "invalid.json:"].join(sep));
 	expect(stderr).not.toContain("Could not end the session");
 });
 

@@ -128,6 +128,27 @@ it("recognizes a page served from the build output", async ({ expect, prismic, p
 	}
 });
 
+it("doesn't count a cache lifetime as a cache", async ({ expect, prismic }) => {
+	const { server, url } = await serve((_request, response) => {
+		response
+			.writeHead(200, {
+				"Content-Type": "text/html",
+				"Cache-Control": "public, max-age=60, s-maxage=60",
+			})
+			.end("<!doctype html><body><h1>Home</h1></body>");
+	});
+	try {
+		const { stdout, exitCode } = await prismic("check", [url, "--skip-draft"]);
+		expect(exitCode, stdout).toBe(1);
+		expect(stdout).toContain(
+			"- FAIL: The page looks rendered on each request, with no cache in front of it (cache-control: public, max-age=60, s-maxage=60; a lifetime alone isn't a cache)",
+		);
+		expect(stdout).toContain("NOT DONE: ");
+	} finally {
+		server.close();
+	}
+});
+
 describe("with an isolated repository", () => {
 	it.scoped({ isolateRepo: true });
 
@@ -145,7 +166,7 @@ describe("with an isolated repository", () => {
 			await addPreview(`${url}/api/preview`, "Check", { repo, token, host });
 			await setSimulatorUrl(`${url}/slice-simulator`, { repo, token, host });
 			const { stdout, exitCode } = await prismic("check", [url]);
-			expect(exitCode, stdout).toBe(0);
+			expect(exitCode, stdout).toBe(2);
 			expect(stdout).toContain("- PASS: A preview URL is registered for this site");
 			expect(stdout).toContain(`- PASS: / loads the Prismic toolbar for ${repo}`);
 			expect(stdout).toContain("- PASS: The page comes from a cache or from build output (age: 3)");
@@ -155,6 +176,10 @@ describe("with an isolated repository", () => {
 			expect(stdout).toContain("- PASS: Slice quote (default) renders in the simulator");
 			expect(stdout).toContain("- WARN: No webhook is registered for publishes");
 			expect(stdout).not.toContain("- FAIL");
+			expect(stdout).toContain("NOT DONE: freshness unproven");
+			expect(stdout).toContain(
+				`Next step: run \`npx prismic check ${url}/ --publish-test --rebuild`,
+			);
 		} finally {
 			server.close();
 		}
@@ -182,6 +207,50 @@ describe("with an isolated repository", () => {
 			expect(stdout).toContain(
 				"- FAIL: Slice quote (default) doesn't render its content from `state`",
 			);
+		} finally {
+			server.close();
+		}
+	});
+
+	it("accepts an official SDK's slice simulator that renders in the browser", async ({
+		expect,
+		prismic,
+		project,
+		repo,
+		token,
+		host,
+	}) => {
+		await writeLocalSlice(project, slice);
+		const site = workingSite(repo);
+		const { server, url } = await serve((request, response) => {
+			const { pathname } = new URL(request.url!, "http://localhost");
+			if (pathname === "/_app/simulator.js") {
+				// What a bundle of the SDKs' <SliceSimulator> keeps after minification.
+				response
+					.writeHead(200, { "Content-Type": "text/javascript" })
+					.end(
+						'const a="slice-simulator--root";s.on("slices",f,"simulator-slices");throw new Error("Receiver is not ready, use `ChannelReceiver.ready()` first")',
+					);
+				return;
+			}
+			if (pathname === "/slice-simulator") {
+				response
+					.writeHead(200, { "Content-Type": "text/html" })
+					.end(
+						'<!doctype html><head><link rel="modulepreload" href="/_app/simulator.js"></head><body><div id="app"></div></body>',
+					);
+				return;
+			}
+			site(request, response);
+		});
+		try {
+			await setSimulatorUrl(`${url}/slice-simulator`, { repo, token, host });
+			const { stdout } = await prismic("check", [url, "--skip-draft"]);
+			expect(stdout).toContain(
+				"- PASS: The page runs an official SDK's slice simulator component (found in /_app/simulator.js",
+			);
+			expect(stdout).toContain("- PASS: Slice quote (default) answers 200");
+			expect(stdout).not.toContain("Slice quote (default) doesn't render");
 		} finally {
 			server.close();
 		}

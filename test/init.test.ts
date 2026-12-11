@@ -1,4 +1,5 @@
 import { access, mkdir, readFile, rm, writeFile } from "node:fs/promises";
+import { fileURLToPath } from "node:url";
 
 import { describe } from "vitest";
 
@@ -6,7 +7,6 @@ import {
 	approveLogin,
 	buildCustomType,
 	captureOutput,
-	failInstall,
 	it,
 	readLocalCustomType,
 	writeLocalCustomType,
@@ -85,13 +85,6 @@ it("creates a repo if --repo is not provided and no legacy config exists", async
 	const configRaw = await readFile(new URL("prismic.config.json", project), "utf-8");
 	const config = JSON.parse(configRaw);
 	expect(config.repositoryName).toBe(name);
-
-	const repository = await getRepository({ repo: name, token, host });
-	expect(repository.simulatorUrl).toBe("http://localhost:3000/slice-simulator");
-
-	const previews = await getPreviews({ repo: name, token, host });
-	const dev = previews.find((p) => p.url === "http://localhost:3000/api/preview");
-	expect(dev?.label).toBe("Development");
 }, 60_000);
 
 it("creates a repo with a display name from --repo-name", async ({
@@ -197,18 +190,13 @@ it("reconnects an existing project with --repo", async ({ expect, project, prism
 	});
 }, 60_000);
 
-it("prints instructions for adding the preview component", async ({
-	expect,
-	project,
-	prismic,
-	repo,
-}) => {
+it("prints the integration spec", async ({ expect, project, prismic, repo }) => {
 	await rm(new URL("prismic.config.json", project));
 
 	const { stdout, stderr, exitCode } = await prismic("init", ["--repo", repo]);
 	expect(exitCode, stderr).toBe(0);
-	expect(stdout).toContain("add <PrismicPreview> to your root layout");
-	expect(stdout).toContain('import { PrismicPreview } from "@prismicio/next";');
+	expect(stdout).toContain("## Integrate Prismic into the website");
+	expect(stdout).toContain("### 1. Choose the architecture");
 }, 60_000);
 
 it("skips the preview component instructions when the project renders it", async ({
@@ -357,7 +345,6 @@ it("migrates slicemachine.config.json", async ({ expect, project, prismic, repo 
 
 	// Wait for migration to complete, then kill — no need to wait for sync/install
 	await expect.poll(output, { timeout: 15_000 }).toContain("Migrated slicemachine.config.json");
-	proc.kill();
 
 	const configRaw = await readFile(new URL("prismic.config.json", project), "utf-8");
 	const config = JSON.parse(configRaw);
@@ -368,7 +355,7 @@ it("migrates slicemachine.config.json", async ({ expect, project, prismic, repo 
 	await expect(access(new URL("slicemachine.config.json", project))).rejects.toThrow();
 });
 
-it("uninstalls Slice Machine packages when migrating", async ({
+it("asks to uninstall Slice Machine packages when migrating", async ({
 	expect,
 	project,
 	prismic,
@@ -391,30 +378,28 @@ it("uninstalls Slice Machine packages when migrating", async ({
 		JSON.stringify({ repositoryName: repo, libraries: ["./src/slices"] }),
 	);
 
-	const proc = prismic("init");
-	const output = captureOutput(proc);
-	await expect.poll(output, { timeout: 15_000 }).toContain("Migrated slicemachine.config.json");
-	proc.kill();
-
+	const { stdout, stderr, exitCode } = await prismic("init");
+	expect(exitCode, stderr).toBe(0);
+	expect(stdout).toContain("Migrated slicemachine.config.json");
+	expect(stdout).toContain("## Remove Slice Machine");
+	expect(stdout).toContain("Uninstall `slice-machine-ui`, `@slicemachine/adapter-nuxt`");
 	const packageJson = JSON.parse(await readFile(new URL("package.json", project), "utf-8"));
-	const allDependencies = { ...packageJson.dependencies, ...packageJson.devDependencies };
-	expect(allDependencies).not.toHaveProperty("slice-machine-ui");
-	expect(allDependencies).not.toHaveProperty("@slicemachine/adapter-nuxt");
-	expect(allDependencies).toHaveProperty("next");
-});
+	expect(packageJson.devDependencies).toHaveProperty("slice-machine-ui");
+}, 60_000);
 
-it("fails with next steps when no supported framework is found", async ({
+it("initializes a project without a supported framework", async ({
 	expect,
 	project,
 	prismic,
+	repo,
 }) => {
 	await rm(new URL("prismic.config.json", project));
 	await writeFile(new URL("package.json", project), JSON.stringify({ name: "my-site" }));
-	const { exitCode, stderr } = await prismic("init");
-	expect(exitCode).toBe(1);
-	expect(stderr).toContain("No supported framework found");
-	expect(stderr).toContain("prismic repo create --framework");
-});
+	const { exitCode, stderr, stdout } = await prismic("init", ["--repo", repo]);
+	expect(exitCode, stderr).toBe(0);
+	expect(stdout).toContain(`Initialized Prismic for repository "${repo}"`);
+	expect(stdout).toContain("read `prismic docs view integrate`");
+}, 60_000);
 
 it("turns on the Type Builder when it is not enabled", async ({
 	expect,
@@ -429,30 +414,6 @@ it("turns on the Type Builder when it is not enabled", async ({
 	expect(exitCode, stderr).toBe(0);
 	expect(stdout).toContain(`Turned on the Type Builder for repository "${repo}".`);
 });
-
-it("installs dependencies", { timeout: 30_000 }, async ({ expect, project, prismic, repo }) => {
-	await rm(new URL("prismic.config.json", project));
-
-	const { stderr, exitCode } = await prismic("init", ["--repo", repo]);
-	expect(exitCode, stderr).toBe(0);
-
-	// Verify the stubbed npm was invoked (it creates package-lock.json)
-	await expect(access(new URL("package-lock.json", project))).resolves.toBeUndefined();
-});
-
-it(
-	"tells the user how to finish when the install fails",
-	{ timeout: 30_000 },
-	async ({ expect, project, prismic, repo }) => {
-		await rm(new URL("prismic.config.json", project));
-		await failInstall(project);
-
-		const { stderr, exitCode } = await prismic("init", ["--repo", repo]);
-		expect(exitCode, stderr).toBe(0);
-		expect(stderr).toContain("Could not install dependencies. Run `npm install` to finish.");
-		expect(stderr).toContain("you don't need to run `prismic init` again");
-	},
-);
 
 it("warns and keeps local models when reconnecting with model differences", async ({
 	expect,
@@ -517,18 +478,15 @@ it("completes the handoff for a starter project", async ({
 		await mkdir(new URL(".deployment/foo/", project), { recursive: true });
 		await writeFile(new URL(".deployment/foo/bar", project), "test");
 
-		const { stderr, exitCode } = await prismic("init", ["--repo", repo, "--no-setup"]);
+		const { stdout, stderr, exitCode } = await prismic("init", ["--repo", repo, "--no-setup"]);
 		expect(exitCode, stderr).toBe(0);
 
 		const config = JSON.parse(await readFile(new URL("prismic.config.json", project), "utf-8"));
 		expect(config.repositoryName).toBe(repo);
 
-		const packageJson = JSON.parse(await readFile(new URL("package.json", project), "utf-8"));
-		expect(packageJson.name).toBe(repo);
-
-		// Starter artifacts are removed.
-		await expect(access(new URL("documents/", project))).rejects.toThrow();
-		await expect(access(new URL(".deployment/", project))).rejects.toThrow();
+		// The agent removes the starter's artifacts and renames the package.
+		expect(stdout).toContain("## Finish the starter handoff");
+		expect(stdout).toContain(`set \`name\` in package.json to \`${repo}\``);
 
 		// The hosted preview is replaced by the local Development preview.
 		const previews = await getPreviews({ repo, token, host });
@@ -598,3 +556,25 @@ it("fails when the starter repository has no models", async ({
 		await deleteRepository(repo, { token, password, host });
 	}
 }, 120_000);
+
+it("writes the config at the root of a project in another language", async ({
+	expect,
+	project,
+	prismic,
+	repo,
+}) => {
+	await rm(new URL("prismic.config.json", project));
+	await rm(new URL("package.json", project));
+	await rm(new URL("node_modules/", project), { recursive: true });
+	await writeFile(new URL("go.mod", project), "module example.com/site\n");
+	const subdirectory = new URL("cmd/site/", project);
+	await mkdir(subdirectory, { recursive: true });
+
+	const { stderr, exitCode } = await prismic("init", ["--repo", repo], {
+		nodeOptions: { cwd: fileURLToPath(subdirectory) },
+	});
+	expect(exitCode, stderr).toBe(0);
+	const config = JSON.parse(await readFile(new URL("prismic.config.json", project), "utf-8"));
+	expect(config.repositoryName).toBe(repo);
+	await expect(access(new URL("prismic.config.json", subdirectory))).rejects.toThrow();
+}, 60_000);

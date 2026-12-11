@@ -8,15 +8,14 @@ it("supports --help", async ({ expect, prismic }) => {
 	expect(stdout).toContain("prismic env unset [options]");
 });
 
-it("resets to the production environment", async ({ expect, prismic, repo, project }) => {
+it("asks to remove the environment variable", async ({ expect, prismic, repo, project }) => {
 	const path = new URL(".env.local", project);
 	await writeFile(path, "NEXT_PUBLIC_PRISMIC_ENVIRONMENT=my-repo-staging");
 
 	const { stdout, exitCode } = await prismic("env", ["unset"]);
 	expect(exitCode).toBe(0);
-	expect(stdout).toContain(`Reset to the production environment "${repo}".`);
-
-	const after = await readFile(path, "utf8");
-	expect(after).not.toContain("NEXT_PUBLIC_PRISMIC_ENVIRONMENT");
-	expect(after).not.toContain("my-stage-env");
+	expect(stdout).toContain(
+		`Remove the \`PRISMIC_ENVIRONMENT\` environment variable (with any framework prefix) from the website's environment files so it uses the production environment "${repo}".`,
+	);
+	expect(await readFile(path, "utf8")).toBe("NEXT_PUBLIC_PRISMIC_ENVIRONMENT=my-repo-staging");
 });
