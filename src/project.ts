@@ -9,7 +9,18 @@ import { stringify } from "./lib/json";
 import { appendTrailingSlash } from "./lib/url";
 
 const CONFIG_FILENAME = "prismic.config.json";
-const PROJECT_ROOT_MARKERS = ["package.json", ".git"];
+const PROJECT_ROOT_MARKERS = [
+	"package.json",
+	".git",
+	"pyproject.toml",
+	"requirements.txt",
+	"manage.py",
+	"composer.json",
+	"Gemfile",
+	"go.mod",
+	"Cargo.toml",
+	"deno.json",
+];
 
 const RouteSchema = z.object({
 	type: z.string(),
@@ -57,7 +68,7 @@ export async function updateConfig(updates: Partial<Config>): Promise<Config> {
 }
 
 async function findConfigPath(): Promise<URL> {
-	const configPath = await findUpward(CONFIG_FILENAME, { stop: PROJECT_ROOT_MARKERS });
+	const configPath = await findUpward(CONFIG_FILENAME);
 	if (!configPath) throw new MissingPrismicConfigError();
 	return configPath;
 }
@@ -67,12 +78,15 @@ export class MissingPrismicConfigError extends Error {
 	message = `Could not find a ${CONFIG_FILENAME} file. Run \`prismic init\` to create a config.`;
 }
 
-// The project root is the nearest folder with a package.json, else the git
-// root, else the current directory, so projects without Node.js work too.
+// The nearest folder with a project marker of any language is the project
+// root, so a monorepo package with a package.json beats the repository root.
 async function findSuggestedConfigPath(): Promise<URL> {
-	const marker =
-		(await findUpward("package.json", { stop: [".git"] })) ?? (await findUpward(".git"));
-	return new URL(CONFIG_FILENAME, marker ?? appendTrailingSlash(pathToFileURL(process.cwd())));
+	const markers = await Promise.all(PROJECT_ROOT_MARKERS.map((marker) => findUpward(marker)));
+	const nearest = markers
+		.filter((marker) => marker !== undefined)
+		.map((marker) => new URL(".", marker))
+		.sort((a, b) => b.href.length - a.href.length)[0];
+	return new URL(CONFIG_FILENAME, nearest ?? appendTrailingSlash(pathToFileURL(process.cwd())));
 }
 
 export async function addRoute(pageType: DynamicCustomTypeModel): Promise<void> {
