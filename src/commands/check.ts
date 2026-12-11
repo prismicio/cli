@@ -16,6 +16,9 @@ import {
 	cookieHeader,
 	docs,
 	findToolbar,
+	layoutDifference,
+	pageLayout,
+	pageLinks,
 	formatReport,
 	frameBlocker,
 	hasTextField,
@@ -453,16 +456,31 @@ export default createCommand(config, async ({ positionals, values }) => {
 						)
 					: pass(`${page.url.pathname} loads the Prismic toolbar${toolbar ? ` for ${repo}` : ""}`),
 		);
+		// Only the pages Prismic frames need to allow it: previews (checked with the cookie below),
+		// the preview route, and the simulator. A site may keep blocking frames elsewhere.
 		const blocked = frameBlocker(page.headers);
 		pages.results.push(
 			blocked
-				? fail(
-						`The Page Builder can't show ${page.url.pathname} in its iframe`,
-						`send \`Content-Security-Policy: frame-ancestors 'self' https://*.prismic.io\` and no \`X-Frame-Options\`. See ${docs("previews")}.`,
+				? warn(
+						`${page.url.pathname} can't be framed without the preview cookie`,
+						`fine if only the pages Prismic frames allow it: previewed pages, the preview route, and the slice simulator. The draft preview check below fails if the previewed page can't be framed. Otherwise, send \`Content-Security-Policy: frame-ancestors 'self' https://*.prismic.io\` and no \`X-Frame-Options\` on them. See ${docs("previews")}.`,
 						blocked,
 					)
 				: pass("Pages allow the Page Builder's iframe"),
 		);
+
+		// Layout: in an existing project, Prismic pages use the site's layout, like its other pages.
+		const layout = await layoutResult({
+			page,
+			site,
+			root,
+			skip: [
+				...documents.map((d) => d.url ?? ""),
+				previewPath,
+				simulatorUrl?.pathname ?? "/slice-simulator",
+			],
+		});
+		if (layout) pages.results.push(layout);
 
 		// Caching: a second request shows how the page is served.
 		const again = await getPage(page.url);
@@ -787,6 +805,44 @@ export default createCommand(config, async ({ positionals, values }) => {
 });
 
 /** Whether a page shows text from an earlier version of a document, and not from the published one. */
+/**
+ * Compares the Prismic page's layout with an existing page that isn't from Prismic: the home page,
+ * or a page it links to. Nothing to compare in a site made only of Prismic pages.
+ */
+async function layoutResult(args: {
+	page: Fetched & { url: URL };
+	site: URL;
+	root: Fetched;
+	skip: string[];
+}): Promise<CheckResult | undefined> {
+	const { page, site, root } = args;
+	const trim = (path: string) => path.replace(/(.)\/$/, "$1");
+	const skip = new Set([...args.skip, page.url.pathname].filter(Boolean).map(trim));
+	const prismic = (path: string) =>
+		skip.has(trim(path)) ||
+		/^\/(api|_)|preview|simulator|^\/(admin|rails|static|assets)\//i.test(path);
+	const candidates = ["/", ...pageLinks(root.body, site), ...pageLinks(page.body, site)].filter(
+		(path, i, all) => all.indexOf(path) === i && !prismic(path),
+	);
+	for (const path of candidates.slice(0, 4)) {
+		const reference = await getPage(new URL(path, site));
+		if (reference.status !== 200 || !/<body\b/i.test(reference.body)) continue;
+		if (prismic(reference.url.pathname)) continue;
+		const difference = layoutDifference(
+			pageLayout(page.body, page.url),
+			pageLayout(reference.body, reference.url),
+		);
+		return difference
+			? warn(
+					`${page.url.pathname} doesn't look like it uses the layout of ${reference.url.pathname}, an existing page`,
+					`render Prismic pages with the site's existing layout (its head, header, and footer), as its other pages do. If the difference is on purpose, say why in your final message. See ${docs("existing-projects")}.`,
+					difference,
+				)
+			: pass(`${page.url.pathname} uses the same layout as ${reference.url.pathname}`);
+	}
+	return undefined;
+}
+
 async function showsOlderVersion(
 	id: string,
 	html: string,
@@ -960,6 +1016,15 @@ async function previewResults(args: {
 					describe(draft),
 				),
 	);
+	const blocked = draft.status === 200 ? frameBlocker(draft.headers) : undefined;
+	if (blocked)
+		results.push(
+			fail(
+				`The Page Builder can't show the preview of ${target.pathname} in its iframe`,
+				`send \`Content-Security-Policy: frame-ancestors 'self' https://*.prismic.io\` and no \`X-Frame-Options\` on previewed pages, the preview route, and the slice simulator. See ${fix}.`,
+				blocked,
+			),
+		);
 	const live = await getPage(page.url);
 	results.push(
 		live.body.includes(marker)

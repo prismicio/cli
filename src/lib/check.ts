@@ -189,6 +189,73 @@ export function frameBlocker(headers: Headers): string | undefined {
 	return undefined;
 }
 
+/** What a page takes from its layout: stylesheets, and the header and footer's opening tags. */
+export type Layout = { stylesheets: string[]; landmarks: Record<string, string> };
+
+const LANDMARKS: Record<string, RegExp> = {
+	header: /<header\b[^>]*>|<[a-z][\w-]*\b[^>]*\brole=["']?banner\b[^>]*>/i,
+	footer: /<footer\b[^>]*>|<[a-z][\w-]*\b[^>]*\brole=["']?contentinfo\b[^>]*>/i,
+};
+
+/** The layout of a page, from its HTML. Scripts and comments don't count. */
+export function pageLayout(html: string, base: URL): Layout {
+	const markup = html
+		.replace(/<!--[\s\S]*?-->/g, "")
+		.replace(/<(script|template|noscript)\b[\s\S]*?<\/\1\s*>/gi, "");
+	const stylesheets = new Set<string>();
+	for (const [tag] of markup.matchAll(/<link\b[^>]*>/gi)) {
+		if (!/\brel=["']?[^"'>]*\bstylesheet\b/i.test(tag)) continue;
+		const href = tag.match(/\bhref=(?:"([^"]*)"|'([^']*)'|([^\s>]+))/i);
+		const value = href?.[1] ?? href?.[2] ?? href?.[3];
+		if (!value) continue;
+		try {
+			const url = new URL(value.replace(/&amp;/g, "&"), base);
+			stylesheets.add(url.origin === base.origin ? url.pathname : `${url.origin}${url.pathname}`);
+		} catch {
+			continue;
+		}
+	}
+	const landmarks: Record<string, string> = {};
+	for (const [name, pattern] of Object.entries(LANDMARKS)) {
+		const tag = markup.match(pattern)?.[0];
+		if (tag) landmarks[name] = tag.replace(/\s+/g, " ");
+	}
+	return { stylesheets: [...stylesheets].sort(), landmarks };
+}
+
+/**
+ * How a Prismic page's layout clearly differs from an existing page's, or `undefined`. Only clear
+ * signs count: the existing page's header or footer is missing, or the pages share no stylesheet
+ * and their headers and footers differ too. Per-page stylesheets alone (like Astro's) don't count.
+ */
+export function layoutDifference(page: Layout, reference: Layout): string | undefined {
+	const missing = Object.keys(reference.landmarks).filter((name) => !page.landmarks[name]);
+	if (missing.length)
+		return `no ${missing.map((name) => `<${name}>`).join(" or ")} like the existing page's`;
+	const shared = page.stylesheets.filter((href) => reference.stylesheets.includes(href));
+	const names = Object.keys(reference.landmarks);
+	const sameTags = names.some((name) => page.landmarks[name] === reference.landmarks[name]);
+	if (reference.stylesheets.length && !shared.length && names.length && !sameTags)
+		return `no stylesheet in common (${page.stylesheets.join(", ") || "none"} vs ${reference.stylesheets.join(", ")}), and a different header and footer`;
+	return undefined;
+}
+
+/** Same-origin page paths that a page links to, in order, without assets. */
+export function pageLinks(html: string, base: URL): string[] {
+	const paths: string[] = [];
+	for (const match of html.matchAll(/<a\b[^>]*\bhref=(?:"([^"]*)"|'([^']*)')/gi)) {
+		try {
+			const url = new URL((match[1] ?? match[2])!, base);
+			if (url.origin !== base.origin) continue;
+			if (/\.(?!html?$)\w{2,5}$/i.test(url.pathname)) continue;
+			if (!paths.includes(url.pathname)) paths.push(url.pathname);
+		} catch {
+			continue;
+		}
+	}
+	return paths;
+}
+
 export type Caching = {
 	/** `cached`: a cache or static file served it. `none`: no sign of a cache. */
 	kind: "cached" | "none";

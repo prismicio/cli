@@ -150,6 +150,49 @@ it("doesn't count a cache lifetime as a cache", async ({ expect, prismic }) => {
 	}
 });
 
+/** An existing site's layout: a stylesheet, a header, and a footer around the content. */
+const siteLayout = (content: string) =>
+	`<!doctype html><html><head><link rel="stylesheet" href="/css/site.css?v=2"></head><body><header class="site-header"><a href="/pricing">Pricing</a></header><main>${content}</main><footer class="site-footer">Footer</footer></body></html>`;
+
+it("warns when a Prismic page doesn't use the site's existing layout", async ({
+	expect,
+	prismic,
+}) => {
+	const { server, url } = await serve((request, response) => {
+		const html =
+			request.url === "/about"
+				? `<!doctype html><html><head><link rel="stylesheet" href="/prismic.css"></head><body><h1>About</h1><script>document.write("<header>")</script></body></html>`
+				: siteLayout("<h1>Pricing</h1>");
+		response.writeHead(200, { "Content-Type": "text/html" }).end(html);
+	});
+	try {
+		const { stdout } = await prismic("check", [url, "--path", "/about", "--skip-draft"]);
+		expect(stdout).toMatch(
+			/- WARN: \/about doesn't look like it uses the layout of \/(pricing)?, an existing page \(no <header> or <footer> like the existing page's\)/,
+		);
+		expect(stdout).toContain("render Prismic pages with the site's existing layout");
+	} finally {
+		server.close();
+	}
+});
+
+it("passes a Prismic page that uses the site's existing layout", async ({ expect, prismic }) => {
+	const { server, url } = await serve((request, response) => {
+		// Per-page stylesheets, like Astro's, don't count when the header and footer match.
+		const html = siteLayout(
+			request.url === "/about" ? "<h1>About</h1>" : "<h1>Pricing</h1>",
+		).replace("/css/site.css?v=2", request.url === "/about" ? "/about.css" : "/index.css");
+		response.writeHead(200, { "Content-Type": "text/html" }).end(html);
+	});
+	try {
+		const { stdout } = await prismic("check", [url, "--path", "/about", "--skip-draft"]);
+		expect(stdout).toMatch(/- PASS: \/about uses the same layout as \/(pricing)?\n/);
+		expect(stdout).not.toContain("existing layout");
+	} finally {
+		server.close();
+	}
+});
+
 /** Writes a passed publish test to the CLI's config directory, as `--publish-test` saves it. */
 async function rememberProof(
 	home: URL,

@@ -40,8 +40,8 @@ const architecture = `
 
 Decide this before you write code, and report it at the end (step 9).
 
-- **Static output with a rebuild (the default).** The build fetches published content and writes an HTML file for every page into the build output folder; a CDN or any static file host serves that folder as is (not an archive, a database, or a data file that a server renders). A server may serve these files as they are, like a Node adapter or a Go file server. Prismic's webhook calls the host's deploy hook, which rebuilds the site (30–120 s). A framework that renders on request prerenders its page routes. Only the preview route, previewed pages, and the slice simulator run on request, in host functions or one small preview deployment, with the site's own templates.
-- **Cached server rendering.** Only when the site has a shared, purgeable cache: one cache for all server instances, that survives restarts and deploys, and that purges per document. A cache counts as shared when the host or a configured cache handler makes it shared: a framework's page or data cache on a host that shares it (like Next.js on Vercel) or with a shared cache handler, a CDN that purges by tag or URL, or a shared store (like Redis or the framework's cache backend). The same framework cache on a self-hosted single instance is per instance, so it doesn't count. A webhook route purges the changed documents' pages, so updates show in seconds. Each page response says whether the cache served it: \`X-Cache: HIT\` or \`MISS\`, or a \`Cache-Status\` header, set where the cache answers. The same server renders previews and the slice simulator, uncached.
+- **Static output with a rebuild (the default).** The build fetches published content and writes an HTML file for every page into the build output folder; a CDN or any static file host serves that folder as is (not an archive, a database, or a data file that a server renders). A server may serve these files as they are, like a Node adapter or a Go file server. Prismic's webhook calls the host's deploy hook, which rebuilds the site (30–120 s). A framework that renders on request prerenders its page routes. Only the preview route, previewed pages, and the slice simulator run on request, in host functions or one small preview deployment, with the site's own templates; with a static site generator, they run the generator itself.
+- **Cached server rendering.** Only when the site has a shared, purgeable cache: one cache for all server instances, that survives restarts and deploys, and that purges per document. A cache counts as shared when the host or a configured cache handler makes it shared: a framework's page or data cache on a host that shares it (like Next.js on Vercel) or with a shared cache handler, a CDN that purges by tag or URL, or a shared store (like Redis or the framework's cache backend). The same framework cache on a self-hosted single instance is per instance, so it doesn't count. Cache the rendered page (a page, action, or fragment cache keyed by document), not just API data that templates render on each request. A webhook route purges the changed documents' pages, so updates show in seconds. Each page response says whether the cache served it: \`X-Cache: HIT\` or \`MISS\`, or a \`Cache-Status\` header, set where the cache answers. The same server renders previews and the slice simulator, uncached.
 
 Never ship these, even for a small site:
 - Rendering from Prismic on every request with no cache.
@@ -49,6 +49,7 @@ Never ship these, even for a small site:
 - A cache in process memory, or a short cache lifetime with no purge (like \`s-maxage=60\` alone).
 - A \`Cache-Control\` lifetime (like \`max-age=60\` or \`s-maxage=60\`) added to a page rendered on request, as if it were a cache. Nothing in front of the server honors it. \`prismic check\` ignores it.
 - Polling Prismic for changes: timers, cron jobs, or a check of the master ref on each request.
+- Rendering pages outside the site's framework or generator and pasting the HTML in. Render rich text and slices in the stack's own templates (Hugo can); the JavaScript serializer is only for JavaScript stacks.
 
 The project's current setup doesn't choose for you: a framework in server mode can prerender. Fully static output and instant updates can't both hold. Details: \`prismic docs view integrate#choose-an-architecture\`.
 `.trim();
@@ -61,6 +62,15 @@ const rules = `
 - **A prebuild step is an exception.** Add a script that writes files for a generator only for a feature you looked for in its documentation and found missing (like creating pages from remote data, or converting rich text to HTML). Name that feature, and where you checked, in a comment at the top. Write it as a shell script or in the stack's own language, and run the same step for the build, previews, and the slice simulator.
 - **No JavaScript layer on other stacks.** Other languages need no Prismic package and no Node.js: call the Content API over HTTP and render with the site's own templates. The only JavaScript is the slice simulator's browser script (step 6).
 - **One set of templates.** Pages, previews, and the slice simulator render with the same templates or components. No separate preview renderer or HTML shell. Draft content never reaches the static output or a cache that visitors share.
+
+**Existing projects.**
+- Prismic pages are real pages of the existing framework or generator (like Hugo content adapters), with its layout, partials, and components. Keep the simulator free of site chrome the least invasive way (a bare layout or a layout prop), without moving pages into a new route group.
+- Reuse the project's cache store, data helpers, tests, deploy target, and conventions. Add no runtime or package manager it doesn't use. Extend an existing revalidate or webhook route for the same cache to handle \`api-update\`, or say why a separate one is better.
+- Don't shadow existing routes: prefix Prismic routes, or skip UIDs that match existing pages and warn. Say which. Keep trailing-slash redirects.
+- Page caches: tests use a separate cache. Adding the toolbar changes pages already cached: purge them or change their keys. Rerun \`prismic check\` after anything that writes to the page cache.
+- Static host: keep the deploy target and output folder. Serve previews and the simulator from host functions or a separate preview deployment (not in folders like \`.astro\`), and name its build and start commands.
+- Keep forced HTTPS in production; disable it only for local serving, behind an environment variable.
+- Run the project's build, tests, lint, and type check too.
 `.trim();
 
 const checks = `
@@ -146,7 +156,7 @@ Requirements:
 - With the cookie, pages fetch content with its URL-decoded value as the ref, uncached, and render it with the live templates. If the Content API rejects the ref, fall back to the master ref. PHP turns the dots in the cookie's name into underscores: read \`io_prismic_preview\` from \`$_COOKIE\` or the framework's cookie helper, or parse the raw \`Cookie\` header.
 - A prerendered page can't read the cookie. Serve previews from a route rendered on request (like \`/preview/<uid>\`, or an optional route segment), or refresh the content in the browser.
 - The Prismic toolbar script on every page: \`https://static.cdn.prismic.io/prismic.js?new=true&repo=<repositoryName>\`. It shows the preview bar and reloads the page when the preview changes or ends (it fires \`prismicPreviewUpdate\` and \`prismicPreviewEnd\` on \`window\`; call \`preventDefault()\` to handle them yourself).
-- The Page Builder shows previews in an iframe from \`https://*.prismic.io\`, and after each save it reloads them through the preview route with a new token. Allow framing of pages, the preview route, and the slice simulator: send \`Content-Security-Policy: frame-ancestors 'self' https://*.prismic.io\` and no \`X-Frame-Options\` (some frameworks, like Django, deny framing by default).
+- The Page Builder shows previews in an iframe from \`https://*.prismic.io\`, and after each save it reloads them through the preview route with a new token. Allow framing of previewed pages, the preview route, and the slice simulator: send \`Content-Security-Policy: frame-ancestors 'self' https://*.prismic.io\` and no \`X-Frame-Options\` (some frameworks, like Django, deny framing by default). Where the framework makes it easy, allow it only on these, not site-wide.
 - Details: \`prismic docs view integrate#previews\`.
 ${code(
 	`Reference:\n${fence(
@@ -233,7 +243,7 @@ export default function Loading() {
 ### 7. Content updates
 
 Requirements, for the architecture you chose:
-- Static output with a rebuild: the build fetches published content with the master ref. Once deployed, register the host's deploy hook as the webhook: \`prismic webhook create <deploy hook URL>\`. The site needs no webhook route.
+- Static output with a rebuild: the build fetches published content with the master ref. Right after a publish, the CDN can still return the old master ref: retry until it differs from the last build's. Once deployed, register the host's deploy hook as the webhook: \`prismic webhook create <deploy hook URL>\`. The site needs no webhook route.
 - Cached server rendering: cache pages or content for as long as possible, tagged with the IDs of the documents they show. Add a webhook route (like \`POST /api/revalidate\`). When the body's \`type\` is \`api-update\`, purge the IDs in its \`documents\` array, and only those; purge everything only when the payload has no document IDs. Once deployed, register it: \`prismic webhook create https://<your-domain>/api/revalidate\`.
 ${code(
 	`Reference (Next.js only: pages tag their data with \`cacheTagPrismicPages()\`; see the page references the CLI prints for page types):\n${fence(
