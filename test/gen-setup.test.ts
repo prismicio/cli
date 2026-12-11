@@ -458,6 +458,53 @@ it("supports Next.js Cache Components", async ({ expect, project, prismic }) => 
 	});
 });
 
+it("deletes the Next.js starter home page", async ({ expect, project, prismic }) => {
+	await writeFile(
+		new URL("app/page.tsx", project),
+		'import Image from "next/image";\n\nexport default function Home() {\n  return <h1>To get started, edit the <code>page.tsx</code> file.</h1>;\n}\n',
+	);
+
+	const { stderr, exitCode } = await prismic("gen", ["setup", "--no-install"]);
+	expect(exitCode, stderr).toBe(0);
+	await expect(project).not.toHaveFile("app/page.tsx");
+});
+
+it("deletes the Next.js Pages Router starter home page", async ({ expect, project, prismic }) => {
+	await rm(new URL("app/", project), { recursive: true });
+	await mkdir(new URL("pages/", project));
+	await writeFile(
+		new URL("pages/index.js", project),
+		"export default function Home() {\n  return <p>Get started by editing <code>pages/index.js</code></p>;\n}\n",
+	);
+
+	const { stderr, exitCode } = await prismic("gen", ["setup", "--no-install"]);
+	expect(exitCode, stderr).toBe(0);
+	await expect(project).not.toHaveFile("pages/index.js");
+});
+
+it("keeps a Next.js starter home page with added components", async ({
+	expect,
+	project,
+	prismic,
+}) => {
+	const homePage =
+		'import Hero from "./Hero";\n\nexport default function Home() {\n  return <><Hero /><p>Get started by editing <code>app/page.tsx</code></p></>;\n}\n';
+	await writeFile(new URL("app/page.tsx", project), homePage);
+
+	const { stderr, exitCode } = await prismic("gen", ["setup", "--no-install"]);
+	expect(exitCode, stderr).toBe(0);
+	expect(await readFile(new URL("app/page.tsx", project), "utf8")).toBe(homePage);
+});
+
+it("keeps a changed Next.js home page", async ({ expect, project, prismic }) => {
+	const homePage = "export default function Home() {\n  return <h1>My site</h1>;\n}\n";
+	await writeFile(new URL("app/page.tsx", project), homePage);
+
+	const { stderr, exitCode } = await prismic("gen", ["setup", "--no-install"]);
+	expect(exitCode, stderr).toBe(0);
+	expect(await readFile(new URL("app/page.tsx", project), "utf8")).toBe(homePage);
+});
+
 it("works when Next.js is declared but not installed", async ({ expect, project, prismic }) => {
 	// node_modules is absent, so the Next.js version cannot be read.
 	await rm(new URL("node_modules/next/", project), { recursive: true });
