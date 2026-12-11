@@ -7,10 +7,24 @@ it("supports --help", async ({ expect, prismic }) => {
 	const { stdout, stderr, exitCode } = await prismic("", ["--help"]);
 	expect(exitCode, stderr).toBe(0);
 	expect(stdout).toContain("prismic <command> [options]");
-	expect(stdout).toContain("MODELING");
-	expect(stdout).toContain("ROUTES");
-	expect(stdout).toContain("PREVIEWS");
+	expect(stdout).toContain("DOCUMENTATION");
 	expect(stdout).not.toContain("starter");
+});
+
+it("shows the modeling, routes, and previews guides only when an agent is detected", async ({
+	expect,
+	prismic,
+}) => {
+	const agent = await prismic("", ["--help"], {
+		nodeOptions: { env: { AI_AGENT: "test-agent" } },
+	});
+	const human = await prismic("", ["--help"], {
+		nodeOptions: { env: { AI_AGENT: "" } },
+	});
+	for (const section of ["MODELING", "ROUTES", "PREVIEWS"]) {
+		expect(agent.stdout).toMatch(new RegExp(`^${section}$`, "m"));
+		expect(human.stdout).not.toMatch(new RegExp(`^${section}$`, "m"));
+	}
 });
 
 it("prints help text by default", async ({ expect, prismic }) => {
