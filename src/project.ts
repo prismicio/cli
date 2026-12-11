@@ -75,7 +75,7 @@ async function findConfigPath(): Promise<URL> {
 
 export class MissingPrismicConfigError extends Error {
 	name = "MissingPrismicConfigError";
-	message = `Could not find a ${CONFIG_FILENAME} file. Run \`prismic init\` to create a config.`;
+	message = `Could not find a ${CONFIG_FILENAME} file. Run \`prismic init --repo <repository>\` to create it instead of writing it by hand: init also prints the code changes that integrate Prismic into the website.`;
 }
 
 // The nearest folder with a project marker of any language is the project
