@@ -672,13 +672,30 @@ async function checkDraft(args: {
 		previewUrl.searchParams.set("documentId", document.id);
 		const preview = await get(previewUrl);
 		const location = preview.headers.get("location");
-		const cookie = cookieHeader(preview.headers);
+		let cookie = cookieHeader(preview.headers);
+		let target: URL;
 		if (
-			preview.status < 300 ||
-			preview.status >= 400 ||
-			!location ||
-			!/io\.prismic\.preview=/.test(cookie)
+			preview.status >= 300 &&
+			preview.status < 400 &&
+			location &&
+			/io\.prismic\.preview=/.test(cookie)
 		) {
+			target = new URL(location, previewUrl);
+			results.push(
+				pass(`${previewPath} sets the preview cookie and redirects`, `to ${target.pathname}`),
+			);
+		} else if (preview.status === 200) {
+			// Official integrations, like Nuxt's, answer 200 and set the cookie and redirect in the
+			// browser. The check can't run that script: it sets the cookie itself and opens the page.
+			cookie = `io.prismic.preview=${encodeURIComponent(token)}`;
+			target = page.url;
+			results.push(
+				warn(
+					`${previewPath} answers 200 instead of redirecting`,
+					`fine if the page sets the \`io.prismic.preview\` cookie and redirects in the browser, as official integrations do; the check can't run its script, so it set the cookie itself. Otherwise, set the cookie and redirect (307) on the server. See ${fix}.`,
+				),
+			);
+		} else {
 			results.push(
 				fail(
 					`${previewPath}?token=…&documentId=${document.id} doesn't set the preview cookie and redirect`,
@@ -688,10 +705,6 @@ async function checkDraft(args: {
 			);
 			return results;
 		}
-		const target = new URL(location, previewUrl);
-		results.push(
-			pass(`${previewPath} sets the preview cookie and redirects`, `to ${target.pathname}`),
-		);
 		const draft = await getPage(target, cookie);
 		results.push(
 			draft.body.includes(marker)
