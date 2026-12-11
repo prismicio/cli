@@ -20,8 +20,8 @@ it("shows the modeling, routes, and previews guides only when an agent is detect
 	).stdout;
 	const humanHelp = (await prismic("", ["--help"])).stdout;
 	for (const section of ["MODELING", "ROUTES", "PREVIEWS"]) {
-		expect(agentHelp).toMatch(new RegExp(`^${section}$`, "m"));
-		expect(humanHelp).not.toMatch(new RegExp(`^${section}$`, "m"));
+		expect(agentHelp).toContain(section);
+		expect(humanHelp).not.toContain(section);
 	}
 });
 
