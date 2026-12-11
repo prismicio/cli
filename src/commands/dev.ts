@@ -46,10 +46,13 @@ const config = {
 		Type Builder changes are saved to local files, and local file changes
 		appear in the Type Builder.
 
-		The command runs until you stop it. Agents should run it in the
-		background and give the user the URL from its "Type Builder:" line.
+		The command runs until you stop it.
 
 		@experimental - This command may change or be removed in any release and does not follow semver.
+	`,
+	agents: `
+		Run this command in the background and give the user the URL from its
+		"Type Builder:" line.
 	`,
 	options: {
 		repo: { type: "string", short: "r", description: "Repository or environment domain" },

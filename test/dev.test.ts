@@ -24,6 +24,18 @@ it("supports --help", async ({ expect, prismic }) => {
 	expect(stdout).toContain("prismic dev [options]");
 });
 
+it("shows the background-run advice in help only when an agent is detected", async ({
+	expect,
+	prismic,
+}) => {
+	const agentHelp = (
+		await prismic("dev", ["--help"], { nodeOptions: { env: { AI_AGENT: "test-agent" } } })
+	).stdout;
+	const humanHelp = (await prismic("dev", ["--help"])).stdout;
+	expect(agentHelp).toContain("Run this command in the background");
+	expect(humanHelp).not.toContain("background");
+});
+
 it("fails without a login when not logged in on CI", async ({ expect, prismic, logout }) => {
 	await logout();
 	const { stderr, exitCode } = await prismic("dev", [], { nodeOptions: { env: { CI: "true" } } });
