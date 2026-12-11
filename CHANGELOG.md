@@ -1,5 +1,18 @@
 # Changelog
 
+## [1.33.0](https://github.com/prismicio/cli/compare/v1.32.1...v1.33.0) (2026-12-11)
+
+
+### Features
+
+* name the host in repository errors ([#539](https://github.com/prismicio/cli/issues/539)) ([989e2fb](https://github.com/prismicio/cli/commit/989e2fbfa8f020ee8b821d6602a021b438d92098))
+* point agents to the live page editing guide in help ([#543](https://github.com/prismicio/cli/issues/543)) ([77d5d03](https://github.com/prismicio/cli/commit/77d5d032838e8e5d38e0b5b37b1fc4fafa558137))
+
+
+### Bug Fixes
+
+* show agent guidance in help only to agents ([#542](https://github.com/prismicio/cli/issues/542)) ([827d296](https://github.com/prismicio/cli/commit/827d2960ac85d35eac74e19d7592cf20878072df))
+
 ## [1.32.1](https://github.com/prismicio/cli/compare/v1.32.0...v1.32.1) (2026-12-09)
 
 
