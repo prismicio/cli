@@ -12,6 +12,9 @@ const AGNOSTIC_HEADER =
 const HEADER =
 	"The CLI changed only Prismic model files, not application code. Make these changes yourself, adapted to this project; the reference code is Next.js (App Router, TypeScript, Cache Components). For other frameworks and languages, `prismic docs view integrate` explains each requirement without an SDK.";
 
+const CHECK_AGAIN =
+	"When the code changes are made, build and start the site as it runs in production, and run `npx prismic check <site URL>` again: done means it ends with `DONE`. A publish test that passed earlier still counts while the routes, the caching, and the webhooks stay the same.";
+
 // `PRISMIC_REFERENCE_MODE=nextjs` prints inline Next.js reference code, for comparison.
 const header = () => (isAgnosticReference() ? AGNOSTIC_HEADER : HEADER);
 
@@ -63,6 +66,8 @@ export async function printInstructions(taskId?: string): Promise<void> {
 			return [`Unchanged: ${title}. See the earlier output for this task.`, ""];
 		}),
 	];
+	// A model change isn't done until the site passes the check again; setup says so in its own steps.
+	if (!sections.some(([key]) => key === "setup")) output.push(CHECK_AGAIN, "");
 	console.info(output.join("\n"));
 
 	if (!taskId) return;

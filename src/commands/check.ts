@@ -459,7 +459,7 @@ export default createCommand(config, async ({ positionals, values }) => {
 			caching.results.push(
 				fail(
 					"The page looks rendered on each request, with no cache in front of it",
-					`production must not fetch Prismic on every request: prerender pages at build time and rebuild on publish (the default), or keep them in a shared cache that a webhook purges. A \`Cache-Control\` lifetime (like \`max-age=60\` or \`s-maxage=60\`) doesn't count and doesn't change this result: nothing in front of this server honors it, and a short lifetime with no purge is on the spec's "Never ship these" list. If the page already renders content fetched at build time (a snapshot), or a cache that headers don't show serves it, prove it with \`--publish-test\` (add \`--rebuild "<build command>"\` for a build). See ${architecture}.`,
+					`production must not fetch Prismic on every request: prerender pages at build time and rebuild on publish (the default), or keep them in a shared cache that a webhook purges. A \`Cache-Control\` lifetime (like \`max-age=60\` or \`s-maxage=60\`) doesn't count and doesn't change this result: nothing in front of this server honors it, and a short lifetime with no purge is on the spec's "Never ship these" list. With static output, write each page as an HTML file in the build output folder and serve that file: the check then finds it. If the page already renders content fetched at build time (a snapshot), or a cache that headers don't show serves it, prove it with \`--publish-test\` (add \`--rebuild "<build command>"\` for a build). See ${architecture}.`,
 					cache.evidence,
 				),
 			);
