@@ -242,7 +242,9 @@ async function deleteStarterHomePage(): Promise<void> {
 	for (const extension of ["js", "jsx", "ts", "tsx"]) {
 		const path = new URL(`${basename}.${extension}`, sourceRoot);
 		const contents = await readFile(path, "utf8").catch(() => "");
-		const imports = [...contents.matchAll(/from\s+["']([^"']+)["']/g)].map(([, from]) => from);
+		const imports = [...contents.matchAll(/(?:from|import)\s+["']([^"']+)["']/g)].map(
+			([, from]) => from,
+		);
 		if (
 			STARTER_HOME_PAGE.test(contents) &&
 			imports.every((from) => STARTER_IMPORTS.includes(from))
