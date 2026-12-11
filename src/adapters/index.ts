@@ -30,6 +30,8 @@ import {
 } from "../project";
 import {
 	pageReference,
+	type ReferenceContext,
+	referenceContext,
 	setupReference,
 	sliceCreatedReference,
 	sliceDeletedReference,
@@ -44,7 +46,20 @@ type ModelMeta<T> = { model: T; modelPath: URL; library: URL };
 export const FRAMEWORKS = ["next", "nuxt", "sveltekit"];
 
 export async function getAdapter(): Promise<Adapter> {
-	return new Adapter(await detectFramework());
+	return new Adapter(await detectFramework(), await detectCodeFramework());
+}
+
+// The framework the project's code uses, if it has a Prismic guide. Unlike
+// `detectFramework()`, it has no default: other stacks get framework-neutral pointers.
+async function detectCodeFramework(): Promise<string | undefined> {
+	try {
+		const { dependencies, devDependencies } = await readPackageJson();
+		const allDependencies = { ...dependencies, ...devDependencies };
+		if ("next" in allDependencies) return "next";
+		if ("nuxt" in allDependencies) return "nuxt";
+		if ("@sveltejs/kit" in allDependencies) return "sveltekit";
+	} catch {}
+	return undefined;
 }
 
 // The repository records a framework so the Page Builder can show matching
@@ -103,7 +118,14 @@ export async function getActiveRepositoryName(): Promise<string> {
 }
 
 export class Adapter {
-	constructor(readonly id: string) {}
+	readonly reference: ReferenceContext;
+
+	constructor(
+		readonly id: string,
+		codeFramework?: string,
+	) {
+		this.reference = referenceContext(codeFramework);
+	}
 
 	readonly environmentEnvVarName = "PRISMIC_ENVIRONMENT";
 
@@ -122,7 +144,7 @@ export class Adapter {
 	}
 
 	addSetupInstructions(): void {
-		addInstruction("setup", setupReference());
+		addInstruction("setup", setupReference(this.reference));
 	}
 
 	async getSliceLibraries(): Promise<URL[]> {
@@ -153,13 +175,13 @@ export class Adapter {
 		const path = new URL(`${model.id}.json`, library);
 		await assertModelMissing("slice", model.id, path, await this.getSlices());
 		await writeFileRecursive(path, stringify(canonicalizeSlice(model)));
-		addInstruction(`slice:${model.id}`, sliceCreatedReference(model));
+		addInstruction(`slice:${model.id}`, sliceCreatedReference(model, this.reference));
 	}
 
 	async updateSlice(model: SharedSliceModel): Promise<void> {
 		const slice = await this.getSlice(model.id);
 		await writeFileRecursive(slice.modelPath, stringify(canonicalizeSlice(model)));
-		const reference = sliceUpdatedReference(slice.model, model);
+		const reference = sliceUpdatedReference(slice.model, model, this.reference);
 		if (reference) addInstruction(`slice-update:${model.id}`, reference);
 	}
 
@@ -198,7 +220,7 @@ export class Adapter {
 		const { routes = [] } = await readConfig();
 		const route = findPageRoute(routes, model.id)?.path ?? buildRoutePath(model);
 		const unused = !findPageRoute(routes, model.id) && routes.find((r) => r.type === model.id);
-		addInstruction(`type:${model.id}`, pageReference(model, route));
+		addInstruction(`type:${model.id}`, pageReference(model, route, this.reference));
 		if (unused) {
 			return `The route ${unused.path} has optional or repeated params, so the reference uses the default path ${route}. Move it to match the route.`;
 		}
@@ -209,7 +231,7 @@ export class Adapter {
 		await writeFileRecursive(customType.modelPath, stringify(canonicalizeCustomType(model)));
 		if (model.format === "page") await addRoute(model);
 		else if (customType.model.format === "page") await removeRoute(model.id);
-		const reference = typeUpdatedReference(customType.model, model);
+		const reference = typeUpdatedReference(customType.model, model, this.reference);
 		if (reference) addInstruction(`type-update:${model.id}`, reference);
 	}
 

@@ -8,29 +8,70 @@ import { pascalCase } from "change-case";
 const fence = (lang: string, code: string, filename?: string): string =>
 	`\`\`\`${lang}${filename ? ` filename=${filename}` : ""}\n${code.trim()}\n\`\`\``;
 
-export function setupReference(): string {
+export type ReferenceContext = {
+	/** Print requirements without framework reference code (`PRISMIC_REFERENCE_MODE=agnostic`). */
+	agnostic: boolean;
+	/** The project's framework, when it has a Prismic guide. */
+	framework?: string;
+};
+
+export function referenceContext(framework?: string): ReferenceContext {
+	return { agnostic: process.env.PRISMIC_REFERENCE_MODE === "agnostic", framework };
+}
+
+const GUIDES: Record<string, string> = { next: "nextjs", nuxt: "nuxt", sveltekit: "sveltekit" };
+
+/** The docs page with code for the project's framework, or the framework-neutral guide. */
+function guide(ctx: ReferenceContext, anchor = ""): string {
+	const page = ctx.framework ? GUIDES[ctx.framework] : undefined;
+	return page ? `prismic docs view ${page}` : `prismic docs view integrate${anchor}`;
+}
+
+const architecture = `
+### Choose an architecture first
+
+- **Cached server rendering**: the server renders pages and the CDN caches them. The publish webhook purges only the changed pages, so updates show in seconds. The same server renders previews and the slice simulator. Pick it when changes must show in seconds, or you already run a server (Next.js, Astro server mode, a Go, PHP, or Python server behind a CDN).
+- **Static output with a rebuild**: plain HTML on the CDN. The publish webhook calls the host's deploy hook (30–120 s). Previews and the slice simulator run as host functions or one small preview deployment, with the site's own templates. Pick it for marketing sites where a short rebuild is fine (Astro static, Hugo, Zola).
+- Fully static output and instant updates can't both hold. Never poll Prismic for changes. Previews use the same templates as live pages. Details: \`prismic docs view integrate#choose-an-architecture\`.
+`.trim();
+
+export function setupReference(ctx: ReferenceContext = referenceContext()): string {
+	const { agnostic } = ctx;
+	const code = (...blocks: string[]) => (agnostic ? "" : `\n${blocks.join("\n\n")}\n`);
+	const nextOnly = (text: string) => (agnostic ? "" : text);
+	const intro = agnostic
+		? `Write each piece below in the project's own framework and language. Keep the names in **Requirements** so later CLI output (slices, pages, types) still applies. ${
+				ctx.framework === "next"
+					? "This is a Next.js project: for idiomatic code of each requirement, read `prismic docs view nextjs`."
+					: ctx.framework
+						? `For idiomatic code of each requirement, read \`${guide(ctx)}\`.`
+						: "For details of each requirement, with protocols and examples that work in any language, read `prismic docs view integrate`."
+			}`
+		: `Write each piece below. Keep the names in **Requirements** so later CLI output (slices, pages, types) still applies. Framework guides with idiomatic details: \`prismic docs view nextjs\`, \`prismic docs view nuxt\`, \`prismic docs view sveltekit\`. For any other framework, and for languages other than JavaScript, read \`prismic docs view integrate\` first: it explains each requirement without an SDK. Notes marked "Next.js only" apply only to the Next.js reference; skip them in other frameworks.`;
 	return `
 ## Integrate Prismic into the website
 
-Write each piece below. Keep the names in **Requirements** so later CLI output (slices, pages, types) still applies. Framework guides with idiomatic details: \`prismic docs view nextjs\`, \`prismic docs view nuxt\`, \`prismic docs view sveltekit\`. For any other framework, and for languages other than JavaScript, read \`prismic docs view integrate\` first: it explains each requirement without an SDK. Notes marked "Next.js only" apply only to the Next.js reference; skip them in other frameworks.
+${intro}
+
+${architecture}
 
 ### 1. Install packages
 
-\`@prismicio/client\` works in any JavaScript runtime. Add the official integration for the framework if there is one (Next.js: \`@prismicio/next\` and \`@prismicio/react\`; Nuxt: \`@nuxtjs/prismic\`; SvelteKit: \`@prismicio/svelte\`). Other languages call the Content API over HTTP.
-
-Reference:
-${fence("sh", "npm install @prismicio/client @prismicio/react @prismicio/next")}
-
+${
+	agnostic
+		? "In JavaScript, use `@prismicio/client`, and the official integration for the framework if there is one (Next.js: `@prismicio/next` and `@prismicio/react`; Nuxt: `@nuxtjs/prismic`; SvelteKit: `@prismicio/svelte`). Other languages need no Prismic package and no Node.js layer: call the Content API over HTTP and render with the site's own templates."
+		: "`@prismicio/client` works in any JavaScript runtime. Add the official integration for the framework if there is one (Next.js: `@prismicio/next` and `@prismicio/react`; Nuxt: `@nuxtjs/prismic`; SvelteKit: `@prismicio/svelte`). Other languages call the Content API over HTTP."
+}
+${code(`Reference:\n${fence("sh", "npm install @prismicio/client @prismicio/react @prismicio/next")}`)}
 ### 2. Prismic client module
 
 Requirements:
 - Export \`repositoryName\`: the \`repositoryName\` in \`prismic.config.json\`, unless an environment variable selects an environment.
-- Export \`createClient()\`: a Prismic client for the repository that uses the \`routes\` in \`prismic.config.json\`, so documents resolve to URLs.
-
-Reference:
-${fence(
-	"ts",
-	`
+- Export \`createClient()\`: a Prismic client for the repository that uses the \`routes\` in \`prismic.config.json\`, so documents resolve to URLs.${agnostic ? " Without `@prismicio/client`, send the routes as the Content API's `routes` parameter." : ""}
+${code(
+	`Reference:\n${fence(
+		"ts",
+		`
 import { createClient as baseCreateClient, type ClientConfig } from "@prismicio/client";
 import prismicConfig from "./prismic.config.json";
 
@@ -44,39 +85,41 @@ export function createClient(config: ClientConfig = {}) {
   });
 }
 `,
-	"prismicio.ts",
+		"prismicio.ts",
+	)}`,
 )}
-
 ### 3. Slice components map
 
 Requirements:
-- One module exports a map from each slice's ID to the component that renders it. Pages and the slice simulator render slice zones with it.
+${
+	agnostic
+		? "- One component, partial, or template for each slice, found by the slice's ID: a map from ID to component, or a naming convention like `slices/<id>.html`. A slice zone renders a page's slices in order, picking each one by `slice_type`. Pages, previews, and the slice simulator render slice zones with it."
+		: "- One module exports a map from each slice's ID to the component that renders it. Pages and the slice simulator render slice zones with it."
+}
 - It starts empty. Later CLI output tells you which components to add.
-
-Reference:
-${fence(
-	"ts",
-	`
+${code(
+	`Reference:\n${fence(
+		"ts",
+		`
 export const components = {};
 `,
-	"slices/index.ts",
+		"slices/index.ts",
+	)}`,
 )}
-
 ### 4. Previews
 
 Requirements:
 - A preview route (reference: \`GET /api/preview\`). Prismic opens it with \`token\` and \`documentId\` query parameters. It sets the \`io.prismic.preview\` cookie to the token (\`Path=/; SameSite=None; Secure\`, not \`HttpOnly\`, no expiry), resolves the URL with \`client.resolvePreviewURL({ previewToken, documentID, defaultURL: "/" })\`, and redirects there (307). If that throws (expired token), redirect to \`/\` instead of failing.
 - An exit preview route (reference: \`GET /api/exit-preview\`). It deletes the cookie (same \`Path\`, \`SameSite\`, and \`Secure\`) and answers 200 with \`Cache-Control: no-store\`.
-- Pages fetch content with the cookie's value as the ref (\`{ ref }\`) when it is set, and never cache previewed content as published content.
+- Pages fetch content with the cookie's value as the ref (\`{ ref }\`) when it is set, and never cache previewed content as published content.${agnostic ? " Previewed pages render with the same templates as live pages. Never write previewed content to static output." : ""}
 - The Prismic toolbar script on every page: \`https://static.cdn.prismic.io/prismic.js?new=true&repo=<repositoryName>\`. It shows the preview bar and lets editors leave the preview. It fires \`prismicPreviewUpdate\` and \`prismicPreviewEnd\` on \`window\`, and reloads the page unless you call \`preventDefault()\`.
 - Live editing in the Page Builder uses the preview route and the toolbar, not the slice simulator. After each save, the Page Builder reloads the site in an iframe through the preview route with a new token.
 - The Page Builder loads previewed pages and the preview route in an iframe from \`https://*.prismic.io\`. Allow it: send \`Content-Security-Policy: frame-ancestors 'self' https://*.prismic.io\` and no \`X-Frame-Options: DENY\` (some frameworks, like Django, deny framing by default).
 - Details: \`prismic docs view integrate#previews\`.
-
-Reference:
-${fence(
-	"ts",
-	`
+${code(
+	`Reference:\n${fence(
+		"ts",
+		`
 import type { NextRequest } from "next/server";
 import { redirectToPreviewURL } from "@prismicio/next";
 import { createClient } from "@/prismicio";
@@ -86,25 +129,22 @@ export async function GET(request: NextRequest) {
   return await redirectToPreviewURL({ client, request });
 }
 `,
-	"app/api/preview/route.ts",
-)}
-
-${fence(
-	"ts",
-	`
+		"app/api/preview/route.ts",
+	)}`,
+	fence(
+		"ts",
+		`
 import { exitPreview } from "@prismicio/next";
 
 export function GET() {
   return exitPreview();
 }
 `,
-	"app/api/exit-preview/route.ts",
-)}
-
-Add the lines marked + to the root layout, keeping what is already there:
-${fence(
-	"tsx",
-	`
+		"app/api/exit-preview/route.ts",
+	),
+	`Add the lines marked + to the root layout, keeping what is already there:\n${fence(
+		"tsx",
+		`
 + import { PrismicPreview } from "@prismicio/next";
 + import { repositoryName } from "@/prismicio";
 
@@ -117,21 +157,20 @@ ${fence(
     );
   }
 `,
-	"app/layout.tsx",
+		"app/layout.tsx",
+	)}`,
 )}
-
 ### 5. Slice simulator
 
 Requirements:
-- A page (reference: \`/slice-simulator\`) that renders the slices Prismic sends it with the slice components map, so editors see slices while they model them.
+- A page (reference: \`/slice-simulator\`) that renders the slices Prismic sends it with the slice components map, so editors see slices while they model them.${agnostic ? " It renders them with the same slice components or templates as live pages." : ""}
 - Only the Type Builder's slice previews use it. Page-level live editing in the Page Builder uses the preview route (see Previews).
 - The Type Builder loads it in an iframe from \`https://*.prismic.io\`, so allow that origin to frame it (see Previews).
-- Without an official integration, build it with \`@prismicio/simulator\` (\`SimulatorManager\` from \`@prismicio/simulator/kit\`) and \`lz-string\`. Protocol, required DOM classes, and a vanilla JavaScript client: \`prismic docs view integrate#slice-simulator\`.
-
-Reference:
-${fence(
-	"tsx",
-	`
+- Without an official integration, build it with \`@prismicio/simulator\` (\`SimulatorManager\` from \`@prismicio/simulator/kit\`) and \`lz-string\`${agnostic ? " in a small browser script (load them from a CDN without a bundler); the server renders the slices from the `state` query parameter" : ""}. Protocol, required DOM classes, and a vanilla JavaScript client: \`prismic docs view integrate#slice-simulator\`.
+${code(
+	`Reference:\n${fence(
+		"tsx",
+		`
 import { SliceSimulator, type SliceSimulatorParams, getSlices } from "@prismicio/next";
 import { SliceZone } from "@prismicio/react";
 import { components } from "@/slices";
@@ -147,32 +186,35 @@ export default async function SliceSimulatorPage({ searchParams }: SliceSimulato
   );
 }
 `,
-	"app/slice-simulator/page.tsx",
-)}
-
-Next.js only: with Cache Components, the page reads \`searchParams\`, so give it a loading boundary:
-${fence(
-	"tsx",
-	`
+		"app/slice-simulator/page.tsx",
+	)}`,
+	`Next.js only: with Cache Components, the page reads \`searchParams\`, so give it a loading boundary:\n${fence(
+		"tsx",
+		`
 export default function Loading() {
   return null;
 }
 `,
-	"app/slice-simulator/loading.tsx",
+		"app/slice-simulator/loading.tsx",
+	)}`,
 )}
-
 ### 6. Caching and content updates
 
 Requirements:
-- If the framework caches or statically builds pages, cache Prismic content for as long as possible and tag it with the documents it shows.
+${
+	agnostic
+		? `- Cached server rendering: cache Prismic content and pages for as long as possible, tagged with the documents they show. Add a webhook route (for example \`POST /api/revalidate\`) that Prismic calls on publish. When the body's \`type\` is \`api-update\`, purge the cache of the IDs in its \`documents\` array. Register it once deployed: \`prismic webhook create https://<your-domain>/api/revalidate\`.
+- Static output with a rebuild: the build fetches published content and writes HTML. Register the host's deploy hook as the webhook. The site needs no webhook route. Static site generators fetch content with their own data features and render slices in their own partials: \`prismic docs view integrate#static-site-generators\`.
+- Never poll the Content API for changes.`
+		: `- If the framework caches or statically builds pages, cache Prismic content for as long as possible and tag it with the documents it shows.
 - A server-rendered website with no data cache needs no webhook route. Otherwise, add a webhook route (reference: \`POST /api/revalidate\`) that Prismic calls when content is published. It invalidates the cache of the changed documents, so published changes appear without a rebuild.
 - Once the website is deployed, register the route: \`prismic webhook create https://<your-domain>/api/revalidate\`.
-- Marketing websites are usually best as static output. Previews and the slice simulator still need a small runtime, and a static website's webhook is a deploy hook that rebuilds it: \`prismic docs view integrate#static-websites\`.
-
-Reference (Next.js only: pages tag their data with \`cacheTagPrismicPages()\`; see the page references the CLI prints for page types):
-${fence(
-	"ts",
-	`
+- Static websites register the host's deploy hook as the webhook instead: \`prismic docs view integrate#static-output-with-a-rebuild\`.`
+}
+${code(
+	`Reference (Next.js only: pages tag their data with \`cacheTagPrismicPages()\`; see the page references the CLI prints for page types):\n${fence(
+		"ts",
+		`
 import { NextResponse } from "next/server";
 import { revalidatePrismicPages } from "@prismicio/next";
 
@@ -183,12 +225,12 @@ export async function POST(request: Request) {
   return NextResponse.json({ revalidated: true, now: Date.now() });
 }
 `,
-	"app/api/revalidate/route.ts",
+		"app/api/revalidate/route.ts",
+	)}`,
 )}
-
 ### 7. Register the development URLs with Prismic
 
-Run these with the dev server's port and the paths you chose (the reference, Next.js, uses port 3000):
+Run these with the dev server's port and the paths you chose${nextOnly(" (the reference, Next.js, uses port 3000)")}:
 ${fence(
 	"sh",
 	`
@@ -384,10 +426,55 @@ function hasFields(model: SharedSliceModel): boolean {
 	);
 }
 
-function sliceSpec(model: SharedSliceModel): string {
+const FIELD_RENDERING: Record<string, string> = {
+	"rich text": "convert the blocks and spans to HTML (`asHTML()` in JavaScript), escaping text",
+	"rich text (single block)": "convert the block to HTML (`asHTML()` in JavaScript), escaping text",
+	image: "an `<img>` with `url`, `alt`, and `dimensions`",
+	link: "an `<a>` to its `url` (resolved by the routes) when it is filled",
+	"repeatable link": "one `<a>` for each link",
+	"link to media": "an `<a>` to its `url`",
+	"content relationship": "an `<a>` to the linked document's `url`",
+	embed: "its `html`",
+};
+
+function renderingNotes(model: SharedSliceModel): string {
+	const types = new Set<string>();
+	const collect = (fields: Fields) => {
+		for (const widget of Object.values(fields)) {
+			types.add(fieldType(widget));
+			if (widget.type === "Group")
+				collect(((widget.config as { fields?: Fields })?.fields ?? {}) as Fields);
+		}
+	};
+	for (const variation of model.variations) {
+		collect((variation.primary ?? {}) as Fields);
+		collect((variation.items ?? {}) as Fields);
+	}
+	return [...types]
+		.filter((type) => FIELD_RENDERING[type])
+		.map((type) => `- ${type}: ${FIELD_RENDERING[type]}`)
+		.join("\n");
+}
+
+function sliceSpec(model: SharedSliceModel, ctx: ReferenceContext): string {
 	const name = pascalCase(model.name);
 	if (!hasFields(model)) {
 		return `The slice has no fields yet. Later commands that add fields print the full component. If you are still building the model, write the component when it is done.`;
+	}
+	if (ctx.agnostic) {
+		const variations = model.variations.map((variation) => `\`${variation.id}\``).join(", ");
+		const notes = renderingNotes(model);
+		return `
+Requirements:
+- A component, partial, or template that renders \`${model.id}\` slices, in the project's own framework and language. It receives one slice: \`slice.slice_type\` (\`"${model.id}"\`), \`slice.variation\`, and \`slice.primary\` (plus \`slice.items\` for legacy repeatable zones).
+- ${model.variations.length > 1 ? `Switch on \`slice.variation\` (${variations}) and render each variation's fields.` : `It has one variation, ${variations}.`}
+- The slice zone finds it by the ID \`${model.id}\` (the slice components map, or the naming convention you chose). Pages, previews, and the slice simulator all render it from there.
+- Render every field of every variation; style it like the rest of the website. Wrap it in an element with \`data-slice-type\` and \`data-slice-variation\`.
+- Code examples: \`${guide(ctx, "#slices")}\`.
+
+Fields:
+${sliceFields(model)}
+${notes ? `\nRendering:\n${notes}\n` : ""}`.trim();
 	}
 	return `
 Requirements:
@@ -406,11 +493,14 @@ ${fence("ts", `import ${name} from "./${name}";\n\nexport const components = {\n
 `.trim();
 }
 
-export function sliceCreatedReference(model: SharedSliceModel): string {
+export function sliceCreatedReference(
+	model: SharedSliceModel,
+	ctx: ReferenceContext = referenceContext(),
+): string {
 	return `
 ## Write the "${model.name}" slice component (id: \`${model.id}\`)
 
-${sliceSpec(model)}
+${sliceSpec(model, ctx)}
 `;
 }
 
@@ -468,6 +558,7 @@ function diffFields(before: Fields, after: Fields, path: string, brief = false):
 export function sliceUpdatedReference(
 	before: SharedSliceModel,
 	after: SharedSliceModel,
+	ctx: ReferenceContext = referenceContext(),
 ): string | undefined {
 	const lines: string[] = [];
 	for (const variation of after.variations) {
@@ -515,7 +606,7 @@ export function sliceUpdatedReference(
 This replaces earlier instructions for this slice. Changes:
 ${lines.join("\n")}
 
-${sliceSpec(after)}
+${sliceSpec(after, ctx)}
 `;
 }
 
@@ -624,7 +715,11 @@ async function getPage(ref?: string) {
 	};
 }
 
-export function pageReference(model: DynamicCustomTypeModel, routePath: string): string {
+export function pageReference(
+	model: DynamicCustomTypeModel,
+	routePath: string,
+	ctx: ReferenceContext = referenceContext(),
+): string {
 	const { path, code } = pageFile(model, routePath);
 	const fields = Object.entries(model.json)
 		.map(
@@ -632,12 +727,32 @@ export function pageReference(model: DynamicCustomTypeModel, routePath: string):
 				`- Tab "${tab}"\n${fieldList(tabFields as Fields, "page.data").replace(/^/gm, "  ")}`,
 		)
 		.join("\n");
+	const fetchBy = model.repeatable
+		? `by its UID (\`getByUID("${model.id}", uid)\`${ctx.agnostic ? `, or the Content API filter \`[[at(my.${model.id}.uid, "<uid>")]]\`` : ""})`
+		: `as a singleton (\`getSingle("${model.id}")\`${ctx.agnostic ? `, or the Content API filter \`[[at(document.type, "${model.id}")]]\`` : ""})`;
+	if (ctx.agnostic) {
+		const fieldsOf: Fields = Object.assign({}, ...Object.values(model.json));
+		const zone = Object.entries(fieldsOf).find(([, widget]) => widget.type === "Slices")?.[0];
+		return `
+## Write the page for the "${model.label ?? model.id}" page type (id: \`${model.id}\`)
+
+Requirements:
+- Serve the type's documents at its route, \`${routePath}\` (from \`prismic.config.json\`; edit it there to change the URL, and keep the two in sync).${model.repeatable ? " Generate or route one page for each document." : ""}
+- Fetch the document ${fetchBy}, with the routes so links resolve, and with the preview ref when previewing. Answer 404 when it does not exist.
+- Render it with the project's own templates: ${zone ? `the slice zone \`page.data.${zone}\` (each slice by its \`slice_type\`), and ` : ""}its other fields, like SEO fields in \`<head>\`. Include the Prismic toolbar script.
+- Follow the architecture you chose: with cached server rendering, cache the page and tag it with the document's ID so the webhook purges it; with static output, write it at build time with the master ref. Previews render it with the same templates and never reach the cache or the static output.
+- Code examples: \`${guide(ctx, "#pages")}\`.
+
+Fields:
+${fields}
+`;
+	}
 	return `
 ## Write the page for the "${model.label ?? model.id}" page type (id: \`${model.id}\`)
 
 Requirements:
 - Serve the type's documents at its route, \`${routePath}\` (from \`prismic.config.json\`; edit it there to change the URL, and keep the two in sync).
-- Fetch the document with the Prismic client, ${model.repeatable ? `by its UID (\`getByUID("${model.id}", uid)\`)` : `as a singleton (\`getSingle("${model.id}")\`)`}, with the preview ref when previewing. Answer 404 when it does not exist. (Next.js only: in the reference, the page reads the preview cookie and then streams, so an unknown ${model.repeatable ? "UID" : "page"} renders the not-found page with HTTP status 200. That is a known Cache Components limit.)
+- Fetch the document with the Prismic client, ${fetchBy}, with the preview ref when previewing. Answer 404 when it does not exist. (Next.js only: in the reference, the page reads the preview cookie and then streams, so an unknown ${model.repeatable ? "UID" : "page"} renders the not-found page with HTTP status 200. That is a known Cache Components limit.)
 - Render its slice zone with the slice components map, and its other fields.
 - If the framework caches or prebuilds pages: cache the content for as long as possible, tag it with the document so the webhook route can invalidate it, and don't cache previewed content.
 - Next.js only: the route types (\`PageProps\`) are generated during \`next dev\` or \`next build\`. Run \`npx next typegen\` before \`tsc\`.
@@ -653,6 +768,7 @@ ${fence("tsx", code, path)}
 export function typeUpdatedReference(
 	before: DynamicCustomTypeModel,
 	after: DynamicCustomTypeModel,
+	ctx: ReferenceContext = referenceContext(),
 ): string | undefined {
 	const fieldsOf = (model: DynamicCustomTypeModel): Fields =>
 		Object.assign({}, ...Object.values(model.json));
@@ -660,6 +776,7 @@ export function typeUpdatedReference(
 		fieldsOf(before),
 		fieldsOf(after),
 		after.format === "page" ? "page.data" : "document.data",
+		ctx.agnostic,
 	);
 	const zone = (model: DynamicCustomTypeModel) =>
 		Object.values(fieldsOf(model)).flatMap((widget) =>

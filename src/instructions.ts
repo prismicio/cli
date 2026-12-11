@@ -5,8 +5,13 @@ import { readJsonFile, writeFileRecursive } from "./lib/file";
 
 const instructions = new Map<string, string>();
 
+const AGNOSTIC_HEADER =
+	"The CLI changed only Prismic model files, not application code. Make these changes yourself, in this project's own framework and language. They are requirements, not code: choose an architecture first, then implement each one. `prismic docs view integrate` explains each requirement with protocols that work in any language.";
+
 const HEADER =
 	"The CLI changed only Prismic model files, not application code. Make these changes yourself, adapted to this project; the reference code is Next.js (App Router, TypeScript, Cache Components). For other frameworks and languages, `prismic docs view integrate` explains each requirement without an SDK.";
+
+const header = () => (process.env.PRISMIC_REFERENCE_MODE === "agnostic" ? AGNOSTIC_HEADER : HEADER);
 
 // Commands queue the code changes the agent must make. They are printed once,
 // after the command's own output, so a command that changes several models
@@ -40,9 +45,9 @@ export async function printInstructions(taskId?: string): Promise<void> {
 		"",
 		"# Code changes for you to make",
 		"",
-		isPrinted("header", HEADER)
+		isPrinted("header", header())
 			? "Model-only changes, as explained earlier in this task. Make them in the application code."
-			: HEADER,
+			: header(),
 		"",
 		...sections.flatMap(([key, section]) => {
 			if (!isPrinted(key, section)) return [section, ""];
@@ -59,7 +64,7 @@ export async function printInstructions(taskId?: string): Promise<void> {
 	console.info(output.join("\n"));
 
 	if (!taskId) return;
-	printed.header = hash(HEADER);
+	printed.header = hash(header());
 	for (const [key, section] of sections) printed[key] = hash(section);
 	delete state[taskId];
 	state[taskId] = printed;
