@@ -46,6 +46,7 @@ Decide this before you write code, and report it at the end (step 9).
 Never ship these, even for a small site:
 - Rendering from Prismic on every request with no cache.
 - A cache in process memory, or a short cache lifetime with no purge (like \`s-maxage=60\` alone).
+- A \`Cache-Control\` lifetime (like \`max-age=60\` or \`s-maxage=60\`) added to a page rendered on request, as if it were a cache. Nothing in front of the server honors it. \`prismic check\` ignores it.
 - Polling Prismic for changes: timers, cron jobs, or a check of the master ref on each request.
 
 The project's current setup doesn't choose for you: a framework in server mode can prerender. Fully static output and instant updates can't both hold. Details: \`prismic docs view integrate#choose-an-architecture\`.
@@ -64,13 +65,14 @@ const rules = `
 const checks = `
 ### 9. Check the integration before you finish
 
-Done means \`prismic check\` reports no FAIL.
+Done means \`prismic check\` ends with \`DONE\`: no FAIL, and a publish test proved that published changes reach the site.
 
 1. Start the site as it runs in production: build it and serve the build output (static output), or run the server in production mode (cached server rendering). Use the dev server only if the stack has no production mode.
 2. Run \`npx prismic check http://localhost:<port>\`. With cached server rendering, add \`--webhook <path of your webhook route>\`. It checks the pages, the toolbar, caching, a real draft preview, each slice in the slice simulator, and the URLs registered with Prismic. It doesn't change published content: it saves a draft with a marker, previews it, and discards it.
-3. Fix every FAIL, then run it again, until no FAIL is left. For each WARN, fix it or say in your final message why it doesn't apply.
-4. By default the check can't publish, so it can't see a page refresh after a publish. On a repository with no live site, add \`--publish-test\` (and with static output, \`--rebuild "<build command>"\`): it publishes a marker change, checks the page stays the same until the webhook call or rebuild and changes after it, then publishes the original back. Otherwise, make sure of it in the code: the build fetches published content and the deploy hook runs it, or the webhook route purges the changed documents' pages.
-5. Start your final message with \`Architecture: static output with a rebuild\` or \`Architecture: cached server rendering\`, then the last \`Result:\` line of \`prismic check\`, and for each WARN, the fix or why it doesn't apply.
+3. Fix every FAIL, then run it again, until no FAIL is left. Fix the cause, not the signal: a header that changes a result without changing how the site serves pages proves nothing.
+4. Without a publish, the check can't prove freshness, so it ends with \`NOT DONE: freshness unproven\` and prints the next step: run it again with \`--publish-test\` (and \`--rebuild "<build command>"\` with static output, or \`--webhook <path>\` with cached server rendering). It publishes a marker change to one document, checks that the page stays the same until the rebuild or webhook call and changes at once after it, then publishes the original back. Run it on a repository with no live site, like one in development. If the repository has a live site, don't run it: say so in your final message, with how the code refreshes pages.
+5. For each WARN, fix it or say in your final message why it doesn't apply.
+6. Start your final message with \`Architecture: static output with a rebuild\` or \`Architecture: cached server rendering\`, then the last \`Result:\` line and the verdict line (\`DONE\` or \`NOT DONE\`) of \`prismic check\`, and for each WARN, the fix or why it doesn't apply.
 `.trim();
 
 export function setupReference(ctx: ReferenceContext = referenceContext()): string {
@@ -193,7 +195,7 @@ export function GET() {
 
 Requirements:
 - A page (like \`/slice-simulator\`) that renders the slices in its \`state\` query parameter with the same slice templates as live pages. The Type Builder loads it in an iframe from \`https://*.prismic.io\` and sends it slices while editors model them. Only the Type Builder uses it; the Page Builder uses the preview route.
-- With an official integration, use its simulator component. Otherwise, the server reads the slices with \`JSON.parse(lzString.decompressFromEncodedURIComponent(state))\` (or an lz-string port), and a small browser script runs \`SimulatorManager\` from \`@prismicio/simulator/kit\`. Protocol, required DOM classes, and the script: \`prismic docs view integrate#slice-simulator\`.
+- With an official integration, use its simulator component, even where it renders in the browser: \`prismic check\` recognizes it. Don't write your own. Otherwise, the server reads the slices with \`JSON.parse(lzString.decompressFromEncodedURIComponent(state))\` (or an lz-string port), and a small browser script runs \`SimulatorManager\` from \`@prismicio/simulator/kit\`. Protocol, required DOM classes, and the script: \`prismic docs view integrate#slice-simulator\`.
 - On a stack that isn't JavaScript, or has no bundler, import the script's two packages from a CDN in a \`<script type="module">\`: \`https://esm.sh/@prismicio/simulator@0.2/kit\` (\`SimulatorManager\`, \`StateEventType\`) and \`https://esm.sh/lz-string@1\`. Don't add npm, a \`package.json\`, or a bundler for it. If a CDN is blocked (a sandbox, or a strict Content Security Policy), vendor the files: copy the \`dist/\` folder of \`@prismicio/simulator\` into the static files and import \`dist/kit.js\` by path, and load \`lz-string\`'s \`libs/lz-string.min.js\` with a classic \`<script>\` (it defines \`LZString\`). \`npm pack @prismicio/simulator@0.2 lz-string@1\` downloads both without installing anything.
 - Query string parsing turns \`+\` in \`state\` into a space. Turn spaces back into \`+\` before you decompress it (lz-string's own decompressor does this), and don't reject \`state\` for its characters.
 ${code(

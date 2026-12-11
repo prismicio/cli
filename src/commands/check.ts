@@ -48,8 +48,10 @@ const config = {
 		production build (\`npm run build && npm start\`, a static build served by
 		a file server, or the server in production mode), or a preview deployment.
 		It checks pages, the toolbar, caching, previews, the slice simulator, the
-		URLs registered with Prismic, and the webhook. It exits with code 1 if a
-		check fails.
+		URLs registered with Prismic, and the webhook. It ends with a verdict:
+		\`NOT DONE\` and exit code 1 if a check fails; \`NOT DONE: freshness
+		unproven\` and exit code 2 if nothing failed but no publish test ran,
+		with the \`--publish-test\` command to run next; \`DONE\` otherwise.
 
 		By default it never changes published content. To check draft previews,
 		it saves a draft of one page with a marker, opens a preview of it the way
@@ -290,6 +292,7 @@ export default createCommand(config, async ({ positionals, values }) => {
 			),
 		);
 	let page: (Fetched & { url: URL }) | undefined;
+	let builtFile: string | undefined;
 	let document: ContentDocument | undefined;
 	const tried: string[] = [];
 	for (const candidate of candidates.length ? candidates : [{ path: "/", document: undefined }]) {
@@ -378,31 +381,18 @@ export default createCommand(config, async ({ positionals, values }) => {
 					cache.evidence,
 				),
 			);
-		else if (cache.kind !== "cached" && (await buildOutputFile(again.url.pathname, again.body)))
-			caching.results.push(
-				pass(
-					"The page comes from build output",
-					`same HTML as ${await buildOutputFile(again.url.pathname, again.body)}`,
-				),
-			);
+		else if ((builtFile = await buildOutputFile(again.url.pathname, again.body)))
+			caching.results.push(pass("The page comes from build output", `same HTML as ${builtFile}`));
 		else if (cache.kind === "cached")
 			caching.results.push(
 				pass("The page comes from a cache or from build output", cache.evidence),
-			);
-		else if (cache.kind === "shared")
-			caching.results.push(
-				warn(
-					"A shared cache may keep the page, but no cache hit showed",
-					`make sure a webhook purges that cache on publish, and that a short lifetime alone doesn't decide freshness. See ${architecture}.`,
-					cache.evidence,
-				),
 			);
 		// With --publish-test, the publish test below decides: headers can't show build-time data.
 		else if (!values["publish-test"])
 			caching.results.push(
 				fail(
 					"The page looks rendered on each request, with no cache in front of it",
-					`production must not fetch Prismic on every request: prerender pages at build time and rebuild on publish (the default), or keep them in a shared cache that a webhook purges. If the page already renders content fetched at build time, or a cache that headers don't show serves it, prove it with \`--publish-test\` (add \`--rebuild "<build command>"\` for a build). See ${architecture}.`,
+					`production must not fetch Prismic on every request: prerender pages at build time and rebuild on publish (the default), or keep them in a shared cache that a webhook purges. A \`Cache-Control\` lifetime (like \`max-age=60\` or \`s-maxage=60\`) doesn't count and doesn't change this result: nothing in front of this server honors it, and a short lifetime with no purge is on the spec's "Never ship these" list. If the page already renders content fetched at build time (a snapshot), or a cache that headers don't show serves it, prove it with \`--publish-test\` (add \`--rebuild "<build command>"\` for a build). See ${architecture}.`,
 					cache.evidence,
 				),
 			);
@@ -497,6 +487,7 @@ export default createCommand(config, async ({ positionals, values }) => {
 	}
 
 	// Publish test: a published change must wait for the webhook or the rebuild, then show.
+	let proven = false;
 	if (values["publish-test"]) {
 		const rebuild = values.rebuild;
 		const refresh = async (): Promise<string | undefined> => {
@@ -522,7 +513,11 @@ export default createCommand(config, async ({ positionals, values }) => {
 					"fix the page checks above, then run `prismic check --publish-test` again.",
 				),
 			);
-		else caching.results.push(...(await checkPublish({ api, cdn, page, document, refresh, how })));
+		else {
+			const results = await checkPublish({ api, cdn, page, document, refresh, how });
+			caching.results.push(...results);
+			proven = results.every((result) => result.status === "PASS");
+		}
 	}
 
 	// Slice simulator: it renders each local slice from the `state` query parameter.
@@ -548,17 +543,20 @@ export default createCommand(config, async ({ positionals, values }) => {
 				),
 			);
 		const markers = /slice-simulator/.test(empty.body) && /data-slice-zone/.test(empty.body);
-		// The official SDKs' simulator components add them in the browser.
-		const officialSdk = ["next", "nuxt", "sveltekit"].includes(adapter?.reference.framework ?? "");
-		if (markers || !officialSdk)
-			simulator.results.push(
-				markers
+		const official = await officialSimulator(simulatorPage, empty.body);
+		simulator.results.push(
+			official
+				? pass(
+						"The page runs an official SDK's slice simulator component",
+						`found in ${official}; where it renders slices in the browser, the check can't run it and checks only that each slice answers 200`,
+					)
+				: markers
 					? pass("The page has the `slice-simulator` and `data-slice-zone` markers")
 					: warn(
 							"The server-rendered page lacks the `slice-simulator` class or the `data-slice-zone` attribute",
 							`the simulator script finds slices through them; add them unless a component adds them in the browser. See ${docs("slice-simulator")}.`,
 						),
-			);
+		);
 		const slices = adapter ? await adapter.getSlices().catch(() => []) : [];
 		if (slices.length === 0)
 			simulator.results.push(
@@ -567,7 +565,6 @@ export default createCommand(config, async ({ positionals, values }) => {
 					"run `prismic pull` to get the repository's slices.",
 				),
 			);
-		const clientRendered = adapter?.reference.framework === "nuxt";
 		for (const { model } of slices) {
 			for (const variation of model.variations) {
 				const url = new URL(simulatorPage);
@@ -589,10 +586,13 @@ export default createCommand(config, async ({ positionals, values }) => {
 					simulator.results.push(pass(`Slice ${name} answers 200`, "no text field to look for"));
 				} else if (response.body.includes(sliceMarker(model.id, variation.id))) {
 					simulator.results.push(pass(`Slice ${name} renders in the simulator`));
-				} else {
-					const result = clientRendered ? warn : fail;
+				} else if (official) {
 					simulator.results.push(
-						result(
+						pass(`Slice ${name} answers 200`, "the official component renders it in the browser"),
+					);
+				} else {
+					simulator.results.push(
+						fail(
 							`Slice ${name} doesn't render its content from \`state\``,
 							`render the slices from the \`state\` query parameter on the server, with the same slice templates as live pages, and add a component for each slice. See ${docs("slice-simulator")}.`,
 							`looked for "${sliceMarker(model.id, variation.id)}"`,
@@ -603,9 +603,26 @@ export default createCommand(config, async ({ positionals, values }) => {
 		}
 	}
 
-	console.info(formatReport(site.href, repo, sections));
+	const command = [
+		`npx prismic check ${site.href}`,
+		values.path && `--path ${values.path}`,
+		values.repo && `--repo ${values.repo}`,
+		"--publish-test",
+	]
+		.filter(Boolean)
+		.join(" ");
+	const refreshOption = values.rebuild
+		? `--rebuild "${values.rebuild}"`
+		: builtFile || webhookPaths.size === 0
+			? '--rebuild "<the command that rebuilds the build output>"'
+			: `--webhook ${[...webhookPaths][0]}`;
+	const nextStep = proven
+		? undefined
+		: `run \`${command} ${refreshOption}\`${builtFile || webhookPaths.size === 0 ? " (static output; with cached server rendering, use `--webhook <path of your webhook route>` instead)" : ""}. It publishes a marker change to one document, checks that the page changes only after the rebuild or webhook call, then publishes the original back. Run it on a repository with no live site, like this one during development.`;
+	console.info(formatReport(site.href, repo, sections, nextStep));
 	if (sections.some((section) => section.results.some((result) => result.status === "FAIL")))
 		process.exitCode = 1;
+	else if (nextStep) process.exitCode = 2;
 });
 
 /** Whether a page shows text from an earlier version of a document, and not from the published one. */
@@ -857,14 +874,15 @@ async function checkPublish(args: {
 					"run `prismic check --publish-test` again.",
 				),
 			];
-		const early = await getPage(page.url);
+		// Watch for a while: a cache lifetime that runs out before the refresh shows here.
+		const early = await waitForPage(page.url, marker, true, 10);
 		results.push(
-			early.body.includes(marker)
+			early
 				? fail(
 						`${path} showed a publish before any webhook call or rebuild`,
-						`the page is rendered from Prismic on each request. Serve it from build output and rebuild on publish (the default), or from a shared cache that the webhook purges. See ${architecture}.`,
+						`the page is rendered from Prismic on each request, or kept in a cache with a short lifetime and no purge. Serve it from build output and rebuild on publish (the default), or from a shared cache that the webhook purges. See ${architecture}.`,
 					)
-				: pass(`${path} stays the same right after a publish`),
+				: pass(`${path} stays the same for 20 s after a publish`),
 		);
 		const problem = await refresh();
 		if (problem) {
@@ -875,13 +893,21 @@ async function checkPublish(args: {
 				),
 			);
 		} else {
+			const refreshed = Date.now();
+			const shown = await waitForPage(page.url, marker, true, 45);
+			const seconds = Math.round((Date.now() - refreshed) / 1000);
 			results.push(
-				(await waitForPage(page.url, marker, true, 30))
+				shown && seconds <= 20
 					? pass(`${path} shows the publish after ${how}`)
-					: fail(
-							`${path} doesn't show the publish after ${how}`,
-							`with static output, the build must fetch published content (the master ref, not a cached copy); with cached server rendering, the webhook route must purge the pages of the IDs in \`documents\`. See ${docs("caching-and-content-updates")}.`,
-						),
+					: shown
+						? fail(
+								`${path} showed the publish only ${seconds} s after ${how}`,
+								`that looks like a cache lifetime running out, not the refresh. The rebuild or the webhook route must refresh the page at once: purge the pages of the IDs in \`documents\`, or rebuild the output the server serves. See ${docs("caching-and-content-updates")}.`,
+							)
+						: fail(
+								`${path} doesn't show the publish after ${how}`,
+								`with static output, the build must fetch published content (the master ref, not a cached copy); with cached server rendering, the webhook route must purge the pages of the IDs in \`documents\`. See ${docs("caching-and-content-updates")}.`,
+							),
 			);
 		}
 	} finally {
@@ -918,5 +944,29 @@ async function buildOutputFile(pathname: string, body: string): Promise<string |
 	for (const file of files) {
 		const html = await readFile(new URL(file, root), "utf8").catch(() => "");
 		if (html && normalize(html) === normalize(body)) return file;
+	}
+}
+
+/**
+ * The script with an official SDK's `<SliceSimulator>` component (Next.js, Nuxt, SvelteKit, React,
+ * Vue, Svelte), if the simulator page loads one. These components render slices in the browser,
+ * so the server-rendered page can't show them. Their bundles keep the simulator kit's messages and
+ * the components' `simulator-slices` listener key; a hand-written simulator script has no such key.
+ */
+async function officialSimulator(page: URL, html: string): Promise<string | undefined> {
+	const official = (code: string) =>
+		code.includes("simulator-slices") && /slice-simulator--root|ChannelReceiver/.test(code);
+	if (official(html)) return page.pathname;
+	const sources = [
+		...html.matchAll(/<script\b[^>]*\ssrc="([^"]+)"/g),
+		...html.matchAll(/<link\b[^>]*\srel="modulepreload"[^>]*>/g),
+	].flatMap((match) => {
+		const src = match[1] ?? match[0].match(/\shref="([^"]+)"/)?.[1];
+		const url = src ? new URL(src.replace(/&amp;/g, "&"), page) : undefined;
+		return url && url.origin === page.origin ? [url.href] : [];
+	});
+	for (const src of [...new Set(sources)].slice(0, 40)) {
+		const script = await get(src);
+		if (script.status === 200 && official(script.body)) return new URL(src).pathname;
 	}
 }

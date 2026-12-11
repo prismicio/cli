@@ -10,7 +10,16 @@ export type Section = { name: string; results: CheckResult[] };
 const DOCS = "prismic docs view integrate";
 export const docs = (anchor: string): string => `\`${DOCS}#${anchor}\``;
 
-export function formatReport(siteUrl: string, repo: string, sections: Section[]): string {
+/**
+ * The report, ending with a verdict. `nextStep` is set when nothing failed but no publish test
+ * proved that published changes reach the site.
+ */
+export function formatReport(
+	siteUrl: string,
+	repo: string,
+	sections: Section[],
+	nextStep?: string,
+): string {
 	const all = sections.flatMap((section) => section.results);
 	const count = (status: Status) => all.filter((result) => result.status === status).length;
 	const lines = [`# prismic check ${siteUrl}`, "", `Repository: \`${repo}\``, ""];
@@ -27,14 +36,22 @@ export function formatReport(siteUrl: string, repo: string, sections: Section[])
 	}
 	const failed = count("FAIL");
 	const warned = count("WARN");
-	lines.push(
-		`Result: ${failed} failed, ${warned} warnings, ${count("PASS")} passed.`,
-		failed
-			? "Fix every FAIL, then run `prismic check` again. Don't finish with a failing check."
-			: warned
-				? "No failures. For each WARN, fix it or say in your final message why it doesn't apply."
-				: "All checks passed.",
-	);
+	lines.push(`Result: ${failed} failed, ${warned} warnings, ${count("PASS")} passed.`);
+	if (failed)
+		lines.push(
+			`NOT DONE: ${failed} failed. Fix every FAIL, then run \`prismic check\` again. Don't finish with a failing check.`,
+		);
+	else if (nextStep)
+		lines.push(
+			"NOT DONE: freshness unproven. No check without a publish can show that the site serves pages from build output or a cache and refreshes them on publish; cache headers don't count.",
+			`Next step: ${nextStep}`,
+		);
+	else
+		lines.push(
+			warned
+				? "DONE, with warnings: for each WARN, fix it or say in your final message why it doesn't apply."
+				: "DONE: all checks passed.",
+		);
 	return lines.join("\n");
 }
 
@@ -171,8 +188,8 @@ export function frameBlocker(headers: Headers): string | undefined {
 }
 
 export type Caching = {
-	/** `cached`: a cache or static file served it. `shared`: a shared cache may keep it. `none`: no sign of a cache. */
-	kind: "cached" | "shared" | "none";
+	/** `cached`: a cache or static file served it. `none`: no sign of a cache. */
+	kind: "cached" | "none";
 	evidence: string;
 	devServer: boolean;
 };
@@ -212,14 +229,11 @@ export function classifyCaching(headers: Headers, html: string): Caching {
 			evidence: `static file: last-modified ${lastModified}`,
 			devServer,
 		};
-	if (
-		/s-maxage=[1-9]|public[^;]*max-age=[1-9]/i.test(cacheControl) &&
-		!/no-store|private/i.test(cacheControl)
-	)
-		return { kind: "shared", evidence: `cache-control: ${cacheControl}`, devServer };
 	return {
 		kind: "none",
-		evidence: cacheControl ? `cache-control: ${cacheControl}` : "no cache headers",
+		evidence: cacheControl
+			? `cache-control: ${cacheControl}; a lifetime alone isn't a cache`
+			: "no cache headers",
 		devServer,
 	};
 }
