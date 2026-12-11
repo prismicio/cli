@@ -616,9 +616,26 @@ export default createCommand(config, async ({ positionals, values }) => {
 		: builtFile || webhookPaths.size === 0
 			? '--rebuild "<the command that rebuilds the build output>"'
 			: `--webhook ${[...webhookPaths][0]}`;
+	const local = (url: string) => {
+		try {
+			return /^(localhost|127\.0\.0\.1|\[::1\]|0\.0\.0\.0)$|\.localhost$/.test(
+				new URL(url).hostname,
+			);
+		} catch {
+			return true;
+		}
+	};
+	const liveSigns = [
+		...previewConfigs.filter((p) => !local(p.url)).map((p) => `preview URL ${p.url}`),
+		...active.filter((w) => !local(w.config.url)).map((w) => `webhook ${w.config.url}`),
+	];
 	const nextStep = proven
 		? undefined
-		: `run \`${command} ${refreshOption}\`${builtFile || webhookPaths.size === 0 ? " (static output; with cached server rendering, use `--webhook <path of your webhook route>` instead)" : ""}. It publishes a marker change to one document, checks that the page changes only after the rebuild or webhook call, then publishes the original back. Run it on a repository with no live site, like this one during development.`;
+		: `run \`${command} ${refreshOption}\`${builtFile || webhookPaths.size === 0 ? " (static output; with cached server rendering, use `--webhook <path of your webhook route>` instead)" : ""}. It publishes a marker change to one document, checks that the page changes only after the rebuild or webhook call, then publishes the original back. ${
+				liveSigns.length
+					? `This repository may have a live site (${liveSigns.join(", ")}): run it only if visitors seeing the marker for a few minutes is acceptable, like on a development environment. Otherwise, say in your final message how the code refreshes pages on publish.`
+					: "This repository shows no sign of a live site (its preview URLs are local, and no webhook goes elsewhere), so the publish test is safe to run here."
+			}`;
 	console.info(formatReport(site.href, repo, sections, nextStep));
 	if (sections.some((section) => section.results.some((result) => result.status === "FAIL")))
 		process.exitCode = 1;
