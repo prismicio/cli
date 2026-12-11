@@ -33,7 +33,7 @@ function guide(ctx: ReferenceContext, anchor = ""): string {
 }
 
 const staticSiteGenerators = `
-**Static site generators:** if the project uses a static site generator, fetch content with the generator's own data features and render slices in its own templates. Previews and the slice simulator run the generator itself with the preview ref. Don't add a separate renderer or HTML shell, and don't add a JavaScript layer to a stack that isn't JavaScript.
+**Static site generators:** if the project uses a static site generator, fetch content with the generator's own data features and render slices in its own templates. Previews and the slice simulator run the generator itself with the preview ref. Don't add a separate renderer or HTML shell, and don't add a JavaScript layer to a stack that isn't JavaScript. If the generator lacks a feature (like creating pages from data, or converting rich text to HTML), a short prebuild step that writes files for the generator is fine: write it as a shell script or in the stack's own language, never with Node.js or \`@prismicio/client\` on a stack that isn't JavaScript, and run the same step for the build, previews, and the slice simulator. Details: \`prismic docs view integrate#static-site-generators\`.
 `.trim();
 
 const architecture = `
@@ -44,6 +44,7 @@ A production website uses one of these two architectures. Plain server rendering
 - **Cached server rendering**: the server renders pages, and a cache (the CDN, or the framework's page or data cache) keeps them until Prismic says they changed. A webhook route purges only the changed pages, so updates show in seconds. The same server renders previews and the slice simulator, uncached. Pick it when changes must show in seconds, or you already run a server.
 - **Static output with a rebuild**: a build writes plain HTML for every page; the CDN serves it. The Prismic webhook calls the host's deploy hook (30–120 s). Previews and the slice simulator run in host functions or one small preview deployment, with the site's own templates. Pick it for marketing websites where a short rebuild is fine.
 - Fully static output and instant updates can't both hold. Never poll Prismic for changes. Previews use the same templates as live pages. Details: \`prismic docs view integrate#choose-an-architecture\`.
+- Done means: right after a publish, a page is still stale; after the webhook call or the rebuild, it is fresh; drafts show only with the preview cookie.
 `.trim();
 
 const checks = `
