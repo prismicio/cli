@@ -32,37 +32,45 @@ function guide(ctx: ReferenceContext, anchor = ""): string {
 	return page ? `prismic docs view ${page}` : `prismic docs view integrate${anchor}`;
 }
 
-const conventions = `
-**Use the stack's own features first:** for data fetching, templates, routing, and caching, use your framework's or generator's own features and conventions before you write your own. Check its documentation for each one. Write custom code only for what it doesn't do.
-`.trim();
-
-const officialIntegrations = `
-**Official integrations first:** when Prismic has an official integration for the framework (Next.js: \`@prismicio/next\`; Nuxt: \`@nuxtjs/prismic\`; SvelteKit: \`@prismicio/svelte\`), use it. Where its behavior differs from the protocol details below (route names, redirects in the browser, which cookies it sets), follow the integration, and meet the remaining requirements with it.
-`.trim();
-
-const staticSiteGenerators = `
-**Static site generators:** if the project uses a static site generator, fetch content with the generator's own data features (like remote data loading, data files, or content adapters that create pages from data) and render slices in its own templates. Previews and the slice simulator run the generator itself with the preview ref. Don't add a separate renderer or HTML shell, and don't add a JavaScript layer to a stack that isn't JavaScript. A prebuild step that writes files for the generator is the exception, not the default: add one only for a feature you looked for in the generator's documentation and found missing (like creating pages from remote data, or converting rich text to HTML). Name that missing feature, and where you checked, in a comment at the top of the script. Write it as a shell script or in the stack's own language, never with Node.js or \`@prismicio/client\` on a stack that isn't JavaScript, and run the same step for the build, previews, and the slice simulator. Details: \`prismic docs view integrate#static-site-generators\`.
-`.trim();
+const OFFICIAL =
+	"Next.js: `@prismicio/next` and `@prismicio/react`; Nuxt: `@nuxtjs/prismic`; SvelteKit: `@prismicio/svelte`";
 
 const architecture = `
-### Choose an architecture first
+### 1. Choose the architecture
 
-Do this before any other step. A production website uses one of these two architectures. **The default is static output with a rebuild**: it needs no cache to run. Pick cached server rendering only when the framework or host already gives you a shared cache with purge, or when published changes must show in seconds. Plain server rendering that fetches Prismic on every request with no cache is for local development only: never ship it, even for a small marketing website. A short cache lifetime with no webhook purge (like \`s-maxage=60\` alone) doesn't count either. The project's current setup doesn't choose for you: a project that already renders on request can prerender its pages, or must add the cache and webhook route of cached server rendering. Whichever you pick, finish with step 8: \`prismic check\`.
+Decide this before you write code, and report it at the end (step 9).
 
-- **Cached server rendering**: the server renders pages, and a production cache keeps them until Prismic says they changed. The cache is shared by all server instances and survives restarts and deploys: the framework's page or data cache, a CDN with tag or URL purge, or a shared store (like Redis or the framework's cache backend). A dictionary in process memory is not enough. A webhook route purges only the changed pages, so updates show in seconds. The same server renders previews and the slice simulator, uncached. Pick it when changes must show in seconds and the framework or host has such a cache. Without one, pick static output.
-- **Static output with a rebuild**: a build writes plain HTML for every page; the CDN serves it. The Prismic webhook calls the host's deploy hook (30–120 s). Previews and the slice simulator run in host functions or one small preview deployment, with the site's own templates. A project that renders on request can do this too: prerender the pages at build time (most frameworks can, per route) and keep only the preview route, previewed pages, and the slice simulator on request. Prerendered pages can't show previews by themselves: give previews a route rendered on request (like \`/preview/<uid>\` or an optional route segment), or refresh the content in the browser. The default, and the right pick for marketing websites.
-- Fully static output and instant updates can't both hold. Never poll Prismic for changes: no timers or cron jobs that refetch, and no check of the master ref on each request. Previews use the same templates as live pages. Details: \`prismic docs view integrate#choose-an-architecture\`.
-- Done means: \`prismic check <site URL>\` reports no FAIL. Run it at the end against the running site, fix every FAIL, and run it again (step 8).
-- Report it: start your final message with \`Architecture: cached server rendering\` or \`Architecture: static output with a rebuild\`, then the last \`Result:\` line of \`prismic check\`, and for each WARN, the fix or why it doesn't apply.
+- **Static output with a rebuild (the default).** The build fetches published content and writes HTML for every page; a CDN serves it. Prismic's webhook calls the host's deploy hook, which rebuilds the site (30–120 s). A framework that renders on request prerenders its page routes. Only the preview route, previewed pages, and the slice simulator run on request, in host functions or one small preview deployment, with the site's own templates.
+- **Cached server rendering.** Only when the site has a shared, purgeable cache: one cache for all server instances, that survives restarts and deploys, and that purges per document. A cache counts as shared when the host or a configured cache handler makes it shared: a framework's page or data cache on a host that shares it (like Next.js on Vercel) or with a shared cache handler, a CDN that purges by tag or URL, or a shared store (like Redis or the framework's cache backend). The same framework cache on a self-hosted single instance is per instance, so it doesn't count. A webhook route purges the changed documents' pages, so updates show in seconds. The same server renders previews and the slice simulator, uncached.
+
+Never ship these, even for a small site:
+- Rendering from Prismic on every request with no cache.
+- A cache in process memory, or a short cache lifetime with no purge (like \`s-maxage=60\` alone).
+- Polling Prismic for changes: timers, cron jobs, or a check of the master ref on each request.
+
+The project's current setup doesn't choose for you: a framework in server mode can prerender. Fully static output and instant updates can't both hold. Details: \`prismic docs view integrate#choose-an-architecture\`.
+`.trim();
+
+const rules = `
+### 2. Rules for every stack
+
+- **Official integration first.** When Prismic has one for the framework (${OFFICIAL}), use it with \`@prismicio/client\`. Where it differs from the protocol details below (route names, a redirect in the browser, the cookies it sets), follow the integration.
+- **Framework conventions first.** Fetch data, render templates, route, and cache with the framework's or generator's own features. Check its documentation for each one, and write custom code only for what it doesn't do. A static site generator fetches content with its own data features (remote data, data files, or content adapters) and renders slices in its own templates: \`prismic docs view integrate#static-site-generators\`.
+- **A prebuild step is an exception.** Add a script that writes files for a generator only for a feature you looked for in its documentation and found missing (like creating pages from remote data, or converting rich text to HTML). Name that feature, and where you checked, in a comment at the top. Write it as a shell script or in the stack's own language, and run the same step for the build, previews, and the slice simulator.
+- **No JavaScript layer on other stacks.** Other languages need no Prismic package and no Node.js: call the Content API over HTTP and render with the site's own templates. The only JavaScript is the slice simulator's browser script (step 6).
+- **One set of templates.** Pages, previews, and the slice simulator render with the same templates or components. No separate preview renderer or HTML shell. Draft content never reaches the static output or a cache that visitors share.
 `.trim();
 
 const checks = `
-### 8. Check the integration before you finish
+### 9. Check the integration before you finish
+
+Done means \`prismic check\` reports no FAIL.
 
 1. Start the site as it runs in production: build it and serve the build output (static output), or run the server in production mode (cached server rendering). Use the dev server only if the stack has no production mode.
-2. Run \`npx prismic check http://localhost:<port>\`. With cached server rendering, add \`--webhook <path of your webhook route>\`. It checks the pages, the toolbar, caching headers, the preview route with a real draft, each slice in the slice simulator, and the URLs registered with Prismic. It doesn't change published content: it previews a draft copy of one page in a temporary release, and deletes the release afterwards.
-3. Fix every FAIL, then run it again, until no FAIL is left. Don't finish with a failing check. For each WARN, fix it or say in your final message why it doesn't apply.
-4. \`prismic check\` can't publish, so it can't see a page refresh after a publish. Make sure of it in the code: with static output, the build fetches published content and the deploy hook runs the build; with cached server rendering, the webhook route purges the changed documents' pages and no request fetches Prismic without the cache.
+2. Run \`npx prismic check http://localhost:<port>\`. With cached server rendering, add \`--webhook <path of your webhook route>\`. It checks the pages, the toolbar, caching, a real draft preview, each slice in the slice simulator, and the URLs registered with Prismic. It doesn't change published content: it saves a draft with a marker, previews it, and discards it.
+3. Fix every FAIL, then run it again, until no FAIL is left. For each WARN, fix it or say in your final message why it doesn't apply.
+4. By default the check can't publish, so it can't see a page refresh after a publish. On a repository with no live site, add \`--publish-test\` (and with static output, \`--rebuild "<build command>"\`): it publishes a marker change, checks the page stays the same until the webhook call or rebuild and changes after it, then publishes the original back. Otherwise, make sure of it in the code: the build fetches published content and the deploy hook runs it, or the webhook route purges the changed documents' pages.
+5. Start your final message with \`Architecture: static output with a rebuild\` or \`Architecture: cached server rendering\`, then the last \`Result:\` line of \`prismic check\`, and for each WARN, the fix or why it doesn't apply.
 `.trim();
 
 export function setupReference(ctx: ReferenceContext = referenceContext()): string {
@@ -70,42 +78,31 @@ export function setupReference(ctx: ReferenceContext = referenceContext()): stri
 	const code = (...blocks: string[]) => (agnostic ? "" : `\n${blocks.join("\n\n")}\n`);
 	const nextOnly = (text: string) => (agnostic ? "" : text);
 	const intro = agnostic
-		? `Write each piece below in the project's own framework and language. Keep the names in **Requirements** so later CLI output (slices, pages, types) still applies. ${
+		? `Keep the names in **Requirements** so later CLI output (slices, pages, types) still applies. ${
 				ctx.framework === "next"
 					? "This is a Next.js project: for idiomatic code of each requirement, read `prismic docs view nextjs`."
 					: ctx.framework
 						? `For idiomatic code of each requirement, read \`${guide(ctx)}\`.`
-						: "For details of each requirement, with protocols and examples that work in any language, read `prismic docs view integrate`."
+						: "For details of each requirement, with protocols that work in any language, read `prismic docs view integrate`."
 			}`
-		: `Write each piece below. Keep the names in **Requirements** so later CLI output (slices, pages, types) still applies. Framework guides with idiomatic details: \`prismic docs view nextjs\`, \`prismic docs view nuxt\`, \`prismic docs view sveltekit\`. For any other framework, and for languages other than JavaScript, read \`prismic docs view integrate\` first: it explains each requirement without an SDK. Notes marked "Next.js only" apply only to the Next.js reference; skip them in other frameworks.`;
+		: `Keep the names in **Requirements** so later CLI output (slices, pages, types) still applies. Framework guides with idiomatic details: \`prismic docs view nextjs\`, \`prismic docs view nuxt\`, \`prismic docs view sveltekit\`. For any other framework or language, read \`prismic docs view integrate\`. Notes marked "Next.js only" apply only to the Next.js reference.`;
 	return `
 ## Integrate Prismic into the website
 
-${architecture}
-
-${conventions}
-
-${officialIntegrations}
-
-${staticSiteGenerators}
-
 ${intro}
 
-### 1. Install packages
+${architecture}
 
-${
-	agnostic
-		? "In JavaScript, use `@prismicio/client`, and the official integration for the framework if there is one (Next.js: `@prismicio/next` and `@prismicio/react`; Nuxt: `@nuxtjs/prismic`; SvelteKit: `@prismicio/svelte`). Other languages need no Prismic package and no Node.js layer: call the Content API over HTTP and render with the site's own templates."
-		: "`@prismicio/client` works in any JavaScript runtime. Add the official integration for the framework if there is one (Next.js: `@prismicio/next` and `@prismicio/react`; Nuxt: `@nuxtjs/prismic`; SvelteKit: `@prismicio/svelte`). Other languages call the Content API over HTTP."
-}
-${code(`Reference:\n${fence("sh", "npm install @prismicio/client @prismicio/react @prismicio/next")}`)}
-### 2. Prismic client module
+${rules}
+
+### 3. Prismic client module
 
 Requirements:
 - Export \`repositoryName\`: the \`repositoryName\` in \`prismic.config.json\`, unless an environment variable selects an environment.
-- Export \`createClient()\`: a Prismic client for the repository that uses the \`routes\` in \`prismic.config.json\`, so documents resolve to URLs.${agnostic ? " Without `@prismicio/client`, send the routes as the Content API's `routes` parameter." : ""}
+- Export \`createClient()\`: a Prismic client for the repository that uses the \`routes\` in \`prismic.config.json\`, so documents resolve to URLs. Without \`@prismicio/client\`, send the routes as the Content API's \`routes\` parameter.
 ${code(
-	`Reference:\n${fence(
+	`Reference:\n${fence("sh", "npm install @prismicio/client @prismicio/react @prismicio/next")}`,
+	fence(
 		"ts",
 		`
 import { createClient as baseCreateClient, type ClientConfig } from "@prismicio/client";
@@ -122,16 +119,12 @@ export function createClient(config: ClientConfig = {}) {
 }
 `,
 		"prismicio.ts",
-	)}`,
+	),
 )}
-### 3. Slice components map
+### 4. Slice components map
 
 Requirements:
-${
-	agnostic
-		? "- One component, partial, or template for each slice, found by the slice's ID: a map from ID to component, or a naming convention like `slices/<id>.html`. A slice zone renders a page's slices in order, picking each one by `slice_type`. Pages, previews, and the slice simulator render slice zones with it."
-		: "- One module exports a map from each slice's ID to the component that renders it. Pages and the slice simulator render slice zones with it."
-}
+- One component, partial, or template for each slice, found by the slice's ID: a map from ID to component, or a naming convention like \`slices/<id>.html\`. A slice zone renders a page's slices in order, picking each one by \`slice_type\`. Pages, previews, and the slice simulator render slice zones with it.
 - It starts empty. Later CLI output tells you which components to add.
 ${code(
 	`Reference:\n${fence(
@@ -142,16 +135,15 @@ export const components = {};
 		"slices/index.ts",
 	)}`,
 )}
-### 4. Previews
+### 5. Previews
 
 Requirements:
-- A preview route (reference: \`GET /api/preview\`). Prismic opens it with \`token\`, \`documentId\`, and \`session\` query parameters. It sets the \`io.prismic.preview\` cookie to the token, and the \`io.prismic.previewSession\` cookie to \`session\` when it is set (both \`Path=/; SameSite=None; Secure\`, not \`HttpOnly\`, no expiry). It resolves the URL with \`client.resolvePreviewURL({ previewToken, documentID, defaultURL: "/" })\` and redirects there (307). If that throws (expired token), redirect to \`/\` instead of failing. Official integrations may answer 200 and redirect in the browser instead; that's fine.
-- PHP turns dots in cookie names into underscores: read \`io_prismic_preview\` from \`$_COOKIE\` (or the framework's cookie helper), or parse the raw \`Cookie\` header. Other stacks read \`io.prismic.preview\`.
-- An exit preview route (reference: \`GET /api/exit-preview\`). It deletes the cookie (same \`Path\`, \`SameSite\`, and \`Secure\`) and answers 200 with \`Cache-Control: no-store\`.
-- Pages fetch content with the cookie's value as the ref (\`{ ref }\`) when it is set, and never cache previewed content as published content.${agnostic ? " Previewed pages render with the same templates as live pages. Never write previewed content to static output. A prerendered page can't read the cookie: serve previews from a route rendered on request (like `/preview/<uid>`, or an optional route segment), or refresh the content in the browser." : ""}
-- The Prismic toolbar script on every page: \`https://static.cdn.prismic.io/prismic.js?new=true&repo=<repositoryName>\`. It shows the preview bar and lets editors leave the preview. It fires \`prismicPreviewUpdate\` and \`prismicPreviewEnd\` on \`window\`, and reloads the page unless you call \`preventDefault()\`.
-- Live editing in the Page Builder uses the preview route and the toolbar, not the slice simulator. After each save, the Page Builder reloads the site in an iframe through the preview route with a new token.
-- The Page Builder loads previewed pages and the preview route in an iframe from \`https://*.prismic.io\`. Allow it: send \`Content-Security-Policy: frame-ancestors 'self' https://*.prismic.io\` and no \`X-Frame-Options: DENY\` (some frameworks, like Django, deny framing by default).
+- A preview route (like \`GET /api/preview\`). Prismic opens it with \`token\`, \`documentId\`, and \`session\` query parameters. It sets the \`io.prismic.preview\` cookie to \`token\`, and the \`io.prismic.previewSession\` cookie to \`session\` when it is set (both \`Path=/; SameSite=None; Secure\`, not \`HttpOnly\`, no expiry). It resolves the document's URL (\`client.resolvePreviewURL({ previewToken, documentID, defaultURL: "/" })\`, or fetch \`documentId\` with \`token\` as the ref and the routes) and redirects there (307). If that fails (an expired token), it redirects to \`/\`. Official integrations may answer 200 and redirect in the browser instead; that's fine.
+- An exit preview route (like \`GET /api/exit-preview\`). It deletes the cookie (same \`Path\`, \`SameSite\`, and \`Secure\`) and answers 200 with \`Cache-Control: no-store\`.
+- With the cookie, pages fetch content with its URL-decoded value as the ref, uncached, and render it with the live templates. If the Content API rejects the ref, fall back to the master ref. PHP turns the dots in the cookie's name into underscores: read \`io_prismic_preview\` from \`$_COOKIE\` or the framework's cookie helper, or parse the raw \`Cookie\` header.
+- A prerendered page can't read the cookie. Serve previews from a route rendered on request (like \`/preview/<uid>\`, or an optional route segment), or refresh the content in the browser.
+- The Prismic toolbar script on every page: \`https://static.cdn.prismic.io/prismic.js?new=true&repo=<repositoryName>\`. It shows the preview bar and reloads the page when the preview changes or ends (it fires \`prismicPreviewUpdate\` and \`prismicPreviewEnd\` on \`window\`; call \`preventDefault()\` to handle them yourself).
+- The Page Builder shows previews in an iframe from \`https://*.prismic.io\`, and after each save it reloads them through the preview route with a new token. Allow framing of pages, the preview route, and the slice simulator: send \`Content-Security-Policy: frame-ancestors 'self' https://*.prismic.io\` and no \`X-Frame-Options\` (some frameworks, like Django, deny framing by default).
 - Details: \`prismic docs view integrate#previews\`.
 ${code(
 	`Reference:\n${fence(
@@ -197,19 +189,13 @@ export function GET() {
 		"app/layout.tsx",
 	)}`,
 )}
-### 5. Slice simulator
+### 6. Slice simulator
 
 Requirements:
-- A page (reference: \`/slice-simulator\`) that renders the slices Prismic sends it with the slice components map, so editors see slices while they model them.${agnostic ? " It renders them with the same slice components or templates as live pages." : ""}
-- Only the Type Builder's slice previews use it. Page-level live editing in the Page Builder uses the preview route (see Previews).
-- The Type Builder loads it in an iframe from \`https://*.prismic.io\`, so allow that origin to frame it (see Previews).
-- Without an official integration, build it with \`@prismicio/simulator\` (\`SimulatorManager\` from \`@prismicio/simulator/kit\`) and \`lz-string\`${agnostic ? " in a small browser script; the server renders the slices from the `state` query parameter" : ""}. Protocol, required DOM classes, and a vanilla JavaScript client: \`prismic docs view integrate#slice-simulator\`.${
-		agnostic
-			? `
-- On a stack that isn't JavaScript, or has no bundler, import both as ES modules from a CDN in a \`<script type="module">\`: \`import { SimulatorManager, StateEventType } from "https://esm.sh/@prismicio/simulator@0.2/kit"\` and \`import lzString from "https://esm.sh/lz-string@1"\`. Don't add npm, a \`package.json\`, or a bundler for this script. If a CDN is blocked (a sandbox, or a strict Content Security Policy), vendor the files instead, still without npm or a bundler: copy the \`dist/\` folder of \`@prismicio/simulator\` (it has no dependencies) into the site's static files and import \`dist/kit.js\` by its path, and load \`lz-string\`'s \`libs/lz-string.min.js\` with a classic \`<script>\`, which defines \`LZString\`. Both are in the npm tarballs (\`npm pack @prismicio/simulator@0.2 lz-string@1\` downloads them without installing anything).
-- Query string parsing turns \`+\` in \`state\` into a space. Turn spaces back into \`+\` before you decompress it (lz-string's own decompressor does this), and don't reject \`state\` for its characters.`
-			: ""
-	}
+- A page (like \`/slice-simulator\`) that renders the slices in its \`state\` query parameter with the same slice templates as live pages. The Type Builder loads it in an iframe from \`https://*.prismic.io\` and sends it slices while editors model them. Only the Type Builder uses it; the Page Builder uses the preview route.
+- With an official integration, use its simulator component. Otherwise, the server reads the slices with \`JSON.parse(lzString.decompressFromEncodedURIComponent(state))\` (or an lz-string port), and a small browser script runs \`SimulatorManager\` from \`@prismicio/simulator/kit\`. Protocol, required DOM classes, and the script: \`prismic docs view integrate#slice-simulator\`.
+- On a stack that isn't JavaScript, or has no bundler, import the script's two packages from a CDN in a \`<script type="module">\`: \`https://esm.sh/@prismicio/simulator@0.2/kit\` (\`SimulatorManager\`, \`StateEventType\`) and \`https://esm.sh/lz-string@1\`. Don't add npm, a \`package.json\`, or a bundler for it. If a CDN is blocked (a sandbox, or a strict Content Security Policy), vendor the files: copy the \`dist/\` folder of \`@prismicio/simulator\` into the static files and import \`dist/kit.js\` by path, and load \`lz-string\`'s \`libs/lz-string.min.js\` with a classic \`<script>\` (it defines \`LZString\`). \`npm pack @prismicio/simulator@0.2 lz-string@1\` downloads both without installing anything.
+- Query string parsing turns \`+\` in \`state\` into a space. Turn spaces back into \`+\` before you decompress it (lz-string's own decompressor does this), and don't reject \`state\` for its characters.
 ${code(
 	`Reference:\n${fence(
 		"tsx",
@@ -241,12 +227,11 @@ export default function Loading() {
 		"app/slice-simulator/loading.tsx",
 	)}`,
 )}
-### 6. Caching and content updates
+### 7. Content updates
 
-Requirements (do every item of the architecture you picked; plain uncached server rendering is not an option in production):
-- Cached server rendering: cache pages or Prismic content for as long as possible, tagged with the IDs of the documents they show. Use a cache that all server instances share and that survives restarts: the framework's own cache (with a shared backend), a CDN with tag or URL purge, or a shared store. Not a dictionary in process memory. Add a webhook route (for example \`POST /api/revalidate\`) that Prismic calls on publish. When the body's \`type\` is \`api-update\`, purge the cache of the IDs in its \`documents\` array, and only those: never clear the whole site on every publish. (Purge everything only when the payload has no document IDs, such as a release or a model change.) Register it once deployed: \`prismic webhook create https://<your-domain>/api/revalidate\`.
-- Static output with a rebuild: the build fetches published content and writes HTML for every page (a project that renders on request prerenders those routes). The preview route, previewed pages, and the slice simulator stay on request. Register the host's deploy hook as the webhook: \`prismic webhook create <deploy hook URL>\`. The site needs no webhook route. Static site generators fetch content with their own data features and render slices in their own templates: \`prismic docs view integrate#static-site-generators\`.
-- Never poll the Content API for changes, and don't fetch the master ref on each request to check for them.
+Requirements, for the architecture you chose:
+- Static output with a rebuild: the build fetches published content with the master ref. Once deployed, register the host's deploy hook as the webhook: \`prismic webhook create <deploy hook URL>\`. The site needs no webhook route.
+- Cached server rendering: cache pages or content for as long as possible, tagged with the IDs of the documents they show. Add a webhook route (like \`POST /api/revalidate\`). When the body's \`type\` is \`api-update\`, purge the IDs in its \`documents\` array, and only those; purge everything only when the payload has no document IDs. Once deployed, register it: \`prismic webhook create https://<your-domain>/api/revalidate\`.
 ${code(
 	`Reference (Next.js only: pages tag their data with \`cacheTagPrismicPages()\`; see the page references the CLI prints for page types):\n${fence(
 		"ts",
@@ -264,7 +249,7 @@ export async function POST(request: Request) {
 		"app/api/revalidate/route.ts",
 	)}`,
 )}
-### 7. Register the development URLs with Prismic
+### 8. Register the development URLs with Prismic
 
 Run these with the dev server's port and the paths you chose${nextOnly(" (the reference, Next.js, uses port 3000)")}:
 ${fence(
@@ -275,7 +260,7 @@ npx prismic preview set-simulator http://localhost:<port>/slice-simulator
 `,
 )}
 
-The first time the user opens a slice preview in the Type Builder, Prismic asks for the simulator URL ("Set up your local simulator", prefilled with \`http://localhost:3000/slice-simulator\`), even when \`prismic preview set-simulator\` set a different URL. Tell the user to enter their simulator URL there (such as \`http://localhost:<port>/slice-simulator\`) and click Connect.
+The first time the user opens a slice preview in the Type Builder, Prismic asks for the simulator URL ("Set up your local simulator", prefilled with \`http://localhost:3000/slice-simulator\`), even when \`prismic preview set-simulator\` set another URL. Tell the user to enter their simulator URL there and click Connect.
 
 ${checks}
 `;

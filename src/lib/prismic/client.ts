@@ -617,22 +617,15 @@ export async function getCoreDocumentData(
 	});
 }
 
-/** Saves a version of a document in a release. The published version doesn't change. */
-export async function stageDocumentInRelease(
-	args: {
-		id: string;
-		releaseId: string;
-		baseVersionId: string;
-		data: Record<string, unknown>;
-		tags: string[];
-	},
+/** Saves a document's draft. The published version doesn't change until the draft is published. */
+export async function saveDocumentDraft(
+	args: { id: string; baseVersionId: string; data: Record<string, unknown>; tags: string[] },
 	config: RepositoryConfig,
 ): Promise<void> {
 	const url = new URL(
-		`core/documents/${encodeURIComponent(args.id)}/release`,
+		`core/documents/${encodeURIComponent(args.id)}/draft`,
 		getRepositoryDomainUrl(config.repo, config.host),
 	);
-	url.searchParams.set("release_id", args.releaseId);
 	url.searchParams.set("base_version_id", args.baseVersionId);
 	await request(url, {
 		method: "PUT",
@@ -640,8 +633,47 @@ export async function stageDocumentInRelease(
 		headers: { Authorization: `Bearer ${await config.getToken()}` },
 		onUnauthorized: config.onUnauthorized,
 		notFoundMessage: `Document not found: ${args.id}`,
-		unknownErrorMessage: "Failed to save the document in the release",
+		unknownErrorMessage: "Failed to save the document's draft",
 	});
+}
+
+/** Publishes a document's draft, or discards it (`archived`). */
+export async function setDocumentDraftStatus(
+	id: string,
+	status: "published" | "archived",
+	config: RepositoryConfig,
+): Promise<void> {
+	const url = new URL(
+		`core/documents/${encodeURIComponent(id)}/draft`,
+		getRepositoryDomainUrl(config.repo, config.host),
+	);
+	await request(url, {
+		method: "PATCH",
+		json: { status },
+		headers: { Authorization: `Bearer ${await config.getToken()}` },
+		onUnauthorized: config.onUnauthorized,
+		notFoundMessage: `Document not found: ${id}`,
+		unknownErrorMessage: `Failed to set the document's draft to ${status}`,
+	});
+}
+
+/** A preview token for a document's current draft, as the Page Builder's preview button makes one. */
+export async function createDraftPreviewToken(
+	args: { previewId: string; documentId: string; versionId: string },
+	config: RepositoryConfig,
+): Promise<string> {
+	const url = new URL("previews/session/draft", getRepositoryDomainUrl(config.repo, config.host));
+	url.searchParams.set("previewId", args.previewId);
+	url.searchParams.set("document", args.documentId);
+	url.searchParams.set("version", args.versionId);
+	const response = await fetch(url, {
+		redirect: "manual",
+		headers: { Authorization: `Bearer ${await config.getToken()}`, "User-Agent": "prismic-cli" },
+	});
+	const location = response.headers.get("location");
+	const token = location && new URL(location).searchParams.get("token");
+	if (!token) throw new Error(`Failed to create a preview session: HTTP ${response.status}`);
+	return token;
 }
 
 const WebhookTriggersSchema = z.object({

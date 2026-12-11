@@ -1,4 +1,9 @@
+import { exec } from "node:child_process";
+import { readFile } from "node:fs/promises";
 import { setTimeout as sleep } from "node:timers/promises";
+import { promisify } from "node:util";
+
+import { glob } from "tinyglobby";
 
 import { getActiveRepositoryName, getAdapter } from "../adapters";
 import { getHost, getToken, onUnauthorized } from "../auth";
@@ -22,23 +27,17 @@ import {
 } from "../lib/check";
 import { CommandError, createCommand, type CommandConfig } from "../lib/command";
 import {
-	createOAuthApp,
-	createOAuthAuthorization,
-	createRelease,
-	deleteOAuthAuthorization,
-	deleteRelease,
-	getOAuthApps,
+	createDraftPreviewToken,
 	getCoreDocument,
 	getCoreDocumentData,
 	getCoreDocumentHistory,
 	getPreviews,
-	getRepositoryApiAccess,
 	getSimulatorUrl,
 	getWebhooks,
-	setRepositoryApiAccess,
-	stageDocumentInRelease,
+	saveDocumentDraft,
+	setDocumentDraftStatus,
 } from "../lib/prismic/client";
-import { readConfig } from "../project";
+import { findProjectRoot, readConfig } from "../project";
 
 const config = {
 	name: "prismic check",
@@ -52,10 +51,20 @@ const config = {
 		URLs registered with Prismic, and the webhook. It exits with code 1 if a
 		check fails.
 
-		It never changes published content. To check draft previews, it saves a
-		copy of one page with a marker in a temporary release, and deletes the
-		release afterwards. If the repository's Content API isn't open to
-		releases, it opens it for the check and restores it.
+		By default it never changes published content. To check draft previews,
+		it saves a draft of one page with a marker, opens a preview of it the way
+		the Page Builder does, and discards the draft at once; the document keeps
+		an archived version.
+
+		\`--publish-test\` also checks that published changes reach the site. It
+		publishes a marker in one text of the page's document, checks that the
+		page stays the same, refreshes the site (\`--rebuild\` runs your build;
+		otherwise it calls the webhook route), checks that the page shows the
+		change, then publishes the original content back and refreshes again.
+		Side effects: two new published versions in the document's history,
+		every webhook registered in Prismic (like a deploy hook) runs twice,
+		and visitors of the deployed site may see the marker briefly. Use it
+		on a development or test repository.
 	`,
 	positionals: {
 		url: { description: "Site URL (e.g. http://localhost:3000)", required: true },
@@ -70,6 +79,16 @@ const config = {
 			type: "string",
 			description:
 				"Path of the site's webhook route to call with a test payload (e.g. /api/revalidate)",
+		},
+		"publish-test": {
+			type: "boolean",
+			description:
+				"Publish a marker change to the page's document, check the page refreshes, then publish the original back",
+		},
+		rebuild: {
+			type: "string",
+			description:
+				'With --publish-test: the command that rebuilds the site (static output), like "make build"',
 		},
 		"skip-draft": {
 			type: "boolean",
@@ -238,19 +257,11 @@ export default createCommand(config, async ({ positionals, values }) => {
 	let documents: ContentDocument[] = [];
 	let contentApiError: string | undefined;
 	const cdn = `https://${repo}.cdn.${host}/api/v2`;
-	const refsOf = async (accessToken?: string) => {
-		const url = new URL(cdn);
-		if (accessToken) url.searchParams.set("access_token", accessToken);
-		const response = await get(url, { headers: { Accept: "application/json" } });
-		if (response.status !== 200) throw new Error(`${cdn}: ${describe(response)}`);
-		return (
-			JSON.parse(response.body) as {
-				refs: { ref: string; label?: string; isMasterRef?: boolean }[];
-			}
-		).refs;
-	};
 	try {
-		const master = (await refsOf()).find((ref) => ref.isMasterRef)!.ref;
+		const root = await get(cdn, { headers: { Accept: "application/json" } });
+		if (root.status !== 200) throw new Error(`${cdn}: ${describe(root)}`);
+		const { refs } = JSON.parse(root.body) as { refs: { ref: string; isMasterRef?: boolean }[] };
+		const master = refs.find((ref) => ref.isMasterRef)!.ref;
 		const search = new URL(`${cdn}/documents/search`);
 		search.searchParams.set("ref", master);
 		search.searchParams.set("pageSize", "50");
@@ -367,6 +378,13 @@ export default createCommand(config, async ({ positionals, values }) => {
 					cache.evidence,
 				),
 			);
+		else if (cache.kind !== "cached" && (await buildOutputFile(again.url.pathname, again.body)))
+			caching.results.push(
+				pass(
+					"The page comes from build output",
+					`same HTML as ${await buildOutputFile(again.url.pathname, again.body)}`,
+				),
+			);
 		else if (cache.kind === "cached")
 			caching.results.push(
 				pass("The page comes from a cache or from build output", cache.evidence),
@@ -409,18 +427,19 @@ export default createCommand(config, async ({ positionals, values }) => {
 	const webhookPaths = new Set<string>(values.webhook ? [values.webhook] : []);
 	for (const webhook of active)
 		if (sameOrigin(webhook.config.url)) webhookPaths.add(new URL(webhook.config.url).pathname);
-	for (const path of webhookPaths) {
-		const secret = active.find(
-			(webhook) => sameOrigin(webhook.config.url) && new URL(webhook.config.url).pathname === path,
-		)?.config.secret;
-		const response = await get(new URL(path, site), {
+	const callWebhook = (path: string) =>
+		get(new URL(path, site), {
 			method: "POST",
 			headers: { "Content-Type": "application/json" },
 			body: JSON.stringify({
 				type: "api-update",
 				domain: repo,
 				apiUrl: `https://${repo}.${host}/api`,
-				secret: secret ?? null,
+				secret:
+					active.find(
+						(webhook) =>
+							sameOrigin(webhook.config.url) && new URL(webhook.config.url).pathname === path,
+					)?.config.secret ?? null,
 				releases: {},
 				masks: {},
 				tags: {},
@@ -428,6 +447,8 @@ export default createCommand(config, async ({ positionals, values }) => {
 				documents: document ? [document.id] : [],
 			}),
 		});
+	for (const path of webhookPaths) {
+		const response = await callWebhook(path);
 		caching.results.push(
 			response.status >= 200 && response.status < 300
 				? pass(`The webhook route ${path} accepts Prismic's payload`, describe(response))
@@ -463,8 +484,44 @@ export default createCommand(config, async ({ positionals, values }) => {
 		);
 	} else {
 		previews.results.push(
-			...(await checkDraft({ api, site, previewPath, page, document, refsOf })),
+			...(await checkDraft({
+				api,
+				site,
+				previewPath,
+				previewId: previewConfig?.id,
+				page,
+				document,
+			})),
 		);
+	}
+
+	// Publish test: a published change must wait for the webhook or the rebuild, then show.
+	if (values["publish-test"]) {
+		const rebuild = values.rebuild;
+		const refresh = async (): Promise<string | undefined> => {
+			if (rebuild) {
+				const error = await promisify(exec)(rebuild, { timeout: 15 * 60_000 }).then(
+					() => undefined,
+					(error: Error & { stderr?: string }) => `${error.message} ${error.stderr ?? ""}`.trim(),
+				);
+				return error && `\`${rebuild}\` failed: ${error.slice(0, 300)}`;
+			}
+			if (webhookPaths.size === 0) return "no `--rebuild` command and no webhook route to call";
+			for (const path of webhookPaths) {
+				const response = await callWebhook(path);
+				if (response.status < 200 || response.status >= 300)
+					return `the webhook route ${path} answered ${describe(response)}`;
+			}
+		};
+		const how = rebuild ? `\`${rebuild}\`` : `a call to ${[...webhookPaths].join(", ")}`;
+		if (!page || !document)
+			caching.results.push(
+				warn(
+					"The publish test didn't run: no published document's page answered",
+					"fix the page checks above, then run `prismic check --publish-test` again.",
+				),
+			);
+		else caching.results.push(...(await checkPublish({ api, cdn, page, document, refresh, how })));
 	}
 
 	// Slice simulator: it renders each local slice from the `state` query parameter.
@@ -572,163 +629,293 @@ async function showsOlderVersion(
 	return false;
 }
 
+type Api = {
+	repo: string;
+	host: string;
+	getToken: typeof getToken;
+	onUnauthorized: typeof onUnauthorized;
+};
+
+/** The document's published version and a copy of its data with a marker in a text the page shows. */
+async function markedCopy(document: ContentDocument, page: Fetched & { url: URL }, api: Api) {
+	const core = await getCoreDocument(document.id, api);
+	const published = core.versions.find((version) => version.status === "published");
+	if (!published) return { problem: `document ${document.id} has no published version` };
+	if (core.versions.some((version) => version.status === "unclassified"))
+		return {
+			problem: `document ${document.id} has unpublished changes, which the check won't overwrite`,
+		};
+	const original = await getCoreDocumentData(published.version_id, api);
+	const marker = `PRISMICCHECK${Math.random().toString(36).slice(2, 10).toUpperCase()}`;
+	const data = markDraft(original, page.body, marker);
+	if (!data)
+		return {
+			problem: `${page.url.pathname} shows none of document ${document.id}'s rich text or key text`,
+		};
+	return { published: published.version_id, original, data, marker, tags: core.tags ?? [] };
+}
+
 async function checkDraft(args: {
-	api: {
-		repo: string;
-		host: string;
-		getToken: typeof getToken;
-		onUnauthorized: typeof onUnauthorized;
-	};
+	api: Api;
+	site: URL;
+	previewPath: string;
+	previewId: string | undefined;
+	page: Fetched & { url: URL };
+	document: ContentDocument;
+}): Promise<CheckResult[]> {
+	const { api, site, previewPath, previewId, page, document } = args;
+	if (!previewId)
+		return [
+			warn(
+				"Draft previews weren't checked: no preview URL is registered",
+				"register the preview route (see Repository settings), then run `prismic check` again.",
+			),
+		];
+	const copy = await markedCopy(document, page, api);
+	if ("problem" in copy)
+		return [
+			warn(
+				`Draft previews weren't checked: ${copy.problem}`,
+				"pass `--path` for another page, or check a preview by hand from the Page Builder.",
+			),
+		];
+	const { published, data, marker, tags } = copy;
+
+	// A preview token for a draft with the marker, as the Page Builder's preview button makes one.
+	// The draft is discarded at the end, so the document keeps only an archived version.
+	try {
+		let token: string;
+		try {
+			await saveDocumentDraft({ id: document.id, baseVersionId: published, data, tags }, api);
+			const draft = (await getCoreDocument(document.id, api)).versions.find(
+				(version) => version.status === "unclassified",
+			);
+			token = await createDraftPreviewToken(
+				{ previewId, documentId: document.id, versionId: draft?.version_id ?? published },
+				api,
+			);
+		} catch (error) {
+			return [
+				warn(
+					`Draft previews weren't checked: ${error instanceof Error ? error.message : error}`,
+					"run `prismic check` again, or check a preview by hand from the Page Builder.",
+				),
+			];
+		}
+		return await previewResults({ site, previewPath, page, document, token, marker });
+	} finally {
+		await setDocumentDraftStatus(document.id, "archived", api).catch(() => undefined);
+	}
+}
+
+async function previewResults(args: {
 	site: URL;
 	previewPath: string;
 	page: Fetched & { url: URL };
 	document: ContentDocument;
-	refsOf: (accessToken?: string) => Promise<{ ref: string; label?: string }[]>;
+	token: string;
+	marker: string;
 }): Promise<CheckResult[]> {
-	const { api, site, previewPath, page, document, refsOf } = args;
+	const { site, previewPath, page, document, token, marker } = args;
 	const fix = docs("previews");
-	const access = (await getRepositoryApiAccess(api)).repository.api_access;
-	if (access === "private")
-		return [
-			warn(
-				"Draft previews weren't checked: the repository's Content API is private",
-				"check a preview by hand: open a draft from the Page Builder.",
-			),
-		];
-	const core = await getCoreDocument(document.id, api);
-	const published = core.versions.find((version) => version.status === "published");
-	if (!published)
-		return [
-			warn(
-				`Draft previews weren't checked: document ${document.id} has no published version`,
-				"publish a page.",
-			),
-		];
-	const marker = `PRISMICDRAFT${Math.random().toString(36).slice(2, 10).toUpperCase()}`;
-	const data = markDraft(await getCoreDocumentData(published.version_id, api), page.body, marker);
-	if (!data)
-		return [
-			warn(
-				`Draft previews weren't checked: ${page.url.pathname} shows none of document ${document.id}'s rich text or key text`,
-				"render the document's text fields on its page, or pass `--path` for another page.",
-			),
-		];
-
-	const label = `prismic check ${marker}`;
-	let release: string | undefined;
-	let authorization: string | undefined;
-	try {
-		// Release refs show only to a token with the releases scope. Reuse one, or make one for the check.
-		const apps = await getOAuthApps(api);
-		let accessToken = apps
-			.flatMap((app) => app.wroom_auths)
-			.find((auth) => auth.scope.includes("releases"))?.token;
-		if (!accessToken) {
-			const app =
-				apps.find((app) => app.name === "prismic check") ??
-				(await createOAuthApp("prismic check", api));
-			const created = await createOAuthAuthorization(app.id, "master+releases", api);
-			authorization = created.id;
-			accessToken = created.token;
-		}
-		// The site reads the release's ref without a token, as it reads a preview token.
-		if (access !== "open") await setRepositoryApiAccess("open", api);
-		release = (await createRelease({ label }, api)).id;
-		await stageDocumentInRelease(
-			{
-				id: document.id,
-				releaseId: release,
-				baseVersionId: published.version_id,
-				data,
-				tags: core.tags ?? [],
-			},
-			api,
+	const results: CheckResult[] = [];
+	const previewUrl = new URL(previewPath, site);
+	previewUrl.searchParams.set("token", token);
+	previewUrl.searchParams.set("documentId", document.id);
+	const preview = await get(previewUrl);
+	const location = preview.headers.get("location");
+	let cookie = cookieHeader(preview.headers);
+	let target: URL;
+	if (
+		preview.status >= 300 &&
+		preview.status < 400 &&
+		location &&
+		/io\.prismic\.preview=/.test(cookie)
+	) {
+		target = new URL(location, previewUrl);
+		results.push(
+			pass(`${previewPath} sets the preview cookie and redirects`, `to ${target.pathname}`),
 		);
-		let token = "";
-		for (let i = 0; i < 60 && !token; i++) {
-			token = (await refsOf(accessToken)).find((ref) => ref.label === label)?.ref ?? "";
-			if (!token) await sleep(2000);
+	} else if (preview.status === 200) {
+		// Official integrations, like Nuxt's, answer 200 and set the cookie and redirect in the
+		// browser. The check can't run that script: it sets the cookie itself and opens the page.
+		cookie = `io.prismic.preview=${encodeURIComponent(token)}`;
+		target = page.url;
+		results.push(
+			warn(
+				`${previewPath} answers 200 instead of redirecting`,
+				`fine if the page sets the \`io.prismic.preview\` cookie and redirects in the browser, as official integrations do; the check can't run its script, so it set the cookie itself. Otherwise, set the cookie and redirect (307) on the server. See ${fix}.`,
+			),
+		);
+	} else {
+		results.push(
+			fail(
+				`${previewPath}?token=…&documentId=${document.id} doesn't set the preview cookie and redirect`,
+				`set the \`io.prismic.preview\` cookie to \`token\` and redirect (307) to the document's URL, resolved with \`documentId\`. See ${fix}.`,
+				`${describe(preview)}${location ? `, location ${location}` : ""}${cookie ? `, cookies ${cookie}` : ", no cookie"}`,
+			),
+		);
+		return results;
+	}
+	const draft = await getPage(target, cookie);
+	results.push(
+		draft.body.includes(marker)
+			? pass(`${target.pathname} shows the draft with the preview cookie`)
+			: fail(
+					`${target.pathname} doesn't show the draft with the preview cookie`,
+					`with the \`io.prismic.preview\` cookie, fetch content with its value as the ref, uncached, and render it with the live templates. See ${fix}.`,
+					describe(draft),
+				),
+	);
+	const live = await getPage(page.url);
+	results.push(
+		live.body.includes(marker)
+			? fail(
+					`${page.url.pathname} shows the draft without the preview cookie`,
+					`never cache or write previewed content as published content. See ${fix}.`,
+				)
+			: pass(`${page.url.pathname} doesn't show the draft without the cookie`),
+	);
+	return results;
+}
+
+/** The text of a document's published version in the Content API, once it changed. */
+async function waitForPublished(
+	cdn: string,
+	id: string,
+	shows: (body: string) => boolean,
+): Promise<boolean> {
+	for (let i = 0; i < 45; i++) {
+		const root = await get(cdn, { headers: { Accept: "application/json" } });
+		const master =
+			root.status === 200 &&
+			(JSON.parse(root.body) as { refs: { ref: string; isMasterRef?: boolean }[] }).refs.find(
+				(ref) => ref.isMasterRef,
+			)?.ref;
+		if (master) {
+			const search = new URL(`${cdn}/documents/search`);
+			search.searchParams.set("ref", master);
+			search.searchParams.set("q", `[[at(document.id,"${id}")]]`);
+			search.searchParams.set("lang", "*");
+			if (shows((await get(search)).body)) return true;
 		}
-		if (!token)
+		await sleep(2000);
+	}
+	return false;
+}
+
+/** Whether a page comes to show a text (or stops showing it), retried for a while after a refresh. */
+async function waitForPage(
+	url: URL,
+	text: string,
+	shown: boolean,
+	tries: number,
+): Promise<boolean> {
+	for (let i = 0; i < tries; i++) {
+		if ((await getPage(url)).body.includes(text) === shown) return true;
+		await sleep(2000);
+	}
+	return false;
+}
+
+async function publish(
+	document: ContentDocument,
+	baseVersionId: string,
+	data: Record<string, unknown>,
+	tags: string[],
+	api: Api,
+): Promise<void> {
+	await saveDocumentDraft({ id: document.id, baseVersionId, data, tags }, api);
+	await setDocumentDraftStatus(document.id, "published", api);
+}
+
+async function checkPublish(args: {
+	api: Api;
+	cdn: string;
+	page: Fetched & { url: URL };
+	document: ContentDocument;
+	refresh: () => Promise<string | undefined>;
+	how: string;
+}): Promise<CheckResult[]> {
+	const { api, cdn, page, document, refresh, how } = args;
+	const architecture = docs("choose-an-architecture");
+	const copy = await markedCopy(document, page, api);
+	if ("problem" in copy)
+		return [
+			warn(`The publish test didn't run: ${copy.problem}`, "pass `--path` for another page."),
+		];
+	const { published, original, data, marker, tags } = copy;
+	const path = page.url.pathname;
+	const results: CheckResult[] = [];
+	try {
+		await publish(document, published, data, tags, api);
+		if (!(await waitForPublished(cdn, document.id, (body) => body.includes(marker))))
 			return [
 				warn(
-					"Draft previews weren't checked: the temporary release never showed in the Content API",
-					"run `prismic check` again.",
+					"The publish test didn't run: the published change never showed in the Content API",
+					"run `prismic check --publish-test` again.",
 				),
 			];
-
-		// Opening the Content API to releases takes a moment to apply.
-		const search = new URL(`https://${api.repo}.cdn.${api.host}/api/v2/documents/search`);
-		search.searchParams.set("ref", token);
-		for (let i = 1; i <= 30; i++) {
-			search.searchParams.set("pageSize", `${i}`);
-			if ((await get(search)).status === 200) break;
-			await sleep(2000);
-		}
-
-		const results: CheckResult[] = [];
-		const previewUrl = new URL(previewPath, site);
-		previewUrl.searchParams.set("token", token);
-		previewUrl.searchParams.set("documentId", document.id);
-		const preview = await get(previewUrl);
-		const location = preview.headers.get("location");
-		let cookie = cookieHeader(preview.headers);
-		let target: URL;
-		if (
-			preview.status >= 300 &&
-			preview.status < 400 &&
-			location &&
-			/io\.prismic\.preview=/.test(cookie)
-		) {
-			target = new URL(location, previewUrl);
-			results.push(
-				pass(`${previewPath} sets the preview cookie and redirects`, `to ${target.pathname}`),
-			);
-		} else if (preview.status === 200) {
-			// Official integrations, like Nuxt's, answer 200 and set the cookie and redirect in the
-			// browser. The check can't run that script: it sets the cookie itself and opens the page.
-			cookie = `io.prismic.preview=${encodeURIComponent(token)}`;
-			target = page.url;
+		const early = await getPage(page.url);
+		results.push(
+			early.body.includes(marker)
+				? fail(
+						`${path} showed a publish before any webhook call or rebuild`,
+						`the page is rendered from Prismic on each request. Serve it from build output and rebuild on publish (the default), or from a shared cache that the webhook purges. See ${architecture}.`,
+					)
+				: pass(`${path} stays the same right after a publish`),
+		);
+		const problem = await refresh();
+		if (problem) {
 			results.push(
 				warn(
-					`${previewPath} answers 200 instead of redirecting`,
-					`fine if the page sets the \`io.prismic.preview\` cookie and redirects in the browser, as official integrations do; the check can't run its script, so it set the cookie itself. Otherwise, set the cookie and redirect (307) on the server. See ${fix}.`,
+					`The publish test couldn't refresh the site: ${problem}`,
+					`pass \`--rebuild "<build command>"\` (static output) or \`--webhook <path>\` (cached server rendering).`,
 				),
 			);
 		} else {
 			results.push(
-				fail(
-					`${previewPath}?token=…&documentId=${document.id} doesn't set the preview cookie and redirect`,
-					`set the \`io.prismic.preview\` cookie to \`token\` and redirect (307) to the document's URL, resolved with \`documentId\`. See ${fix}.`,
-					`${describe(preview)}${location ? `, location ${location}` : ""}${cookie ? `, cookies ${cookie}` : ", no cookie"}`,
-				),
+				(await waitForPage(page.url, marker, true, 30))
+					? pass(`${path} shows the publish after ${how}`)
+					: fail(
+							`${path} doesn't show the publish after ${how}`,
+							`with static output, the build must fetch published content (the master ref, not a cached copy); with cached server rendering, the webhook route must purge the pages of the IDs in \`documents\`. See ${docs("caching-and-content-updates")}.`,
+						),
 			);
-			return results;
 		}
-		const draft = await getPage(target, cookie);
-		results.push(
-			draft.body.includes(marker)
-				? pass(`${target.pathname} shows the draft with the preview cookie`)
-				: fail(
-						`${target.pathname} doesn't show the draft with the preview cookie`,
-						`with the \`io.prismic.preview\` cookie, fetch content with its value as the ref, uncached, and render it with the live templates. See ${fix}.`,
-						describe(draft),
-					),
-		);
-		const live = await getPage(page.url);
-		results.push(
-			live.body.includes(marker)
-				? fail(
-						`${page.url.pathname} shows the draft without the preview cookie`,
-						`never cache or write previewed content as published content. See ${fix}.`,
-					)
-				: pass(`${page.url.pathname} doesn't show the draft without the cookie`),
-		);
-		return results;
 	} finally {
-		if (release) await deleteRelease(release, api).catch(() => undefined);
-		if (authorization) await deleteOAuthAuthorization(authorization, api).catch(() => undefined);
-		if (access !== "open")
-			await setRepositoryApiAccess(access as "public", api).catch(() => undefined);
+		const current = (await getCoreDocument(document.id, api)).versions.find(
+			(version) => version.status === "published",
+		)?.version_id;
+		if (current && current !== published) {
+			await publish(document, current, original, tags, api).catch(() => undefined);
+			await waitForPublished(cdn, document.id, (body) => !body.includes(marker));
+			const problem = await refresh();
+			if (!(await waitForPage(page.url, marker, false, problem ? 1 : 30)))
+				results.push(
+					warn(
+						`The publish test published the original content back, but ${path} still shows the marker ${marker}`,
+						"rebuild the site, or call its webhook route, to refresh it.",
+					),
+				);
+		}
+	}
+	return results;
+}
+
+/** The project's HTML file that a page was served from, if the page is a file of the build output. */
+async function buildOutputFile(pathname: string, body: string): Promise<string | undefined> {
+	const path = decodeURIComponent(pathname).replace(/^\/+|\/+$/g, "");
+	const names = path ? [`${path}/index.html`, `${path}.html`] : ["index.html"];
+	const root = await findProjectRoot().catch(() => undefined);
+	if (!root) return;
+	const files = await glob(
+		names.map((name) => `**/${name}`),
+		{ cwd: root, ignore: ["**/node_modules/**", "**/.git/**", "**/vendor/**"], deep: 8 },
+	);
+	const normalize = (html: string) => html.replace(/\s+/g, " ").trim();
+	for (const file of files) {
+		const html = await readFile(new URL(file, root), "utf8").catch(() => "");
+		if (html && normalize(html) === normalize(body)) return file;
 	}
 }
