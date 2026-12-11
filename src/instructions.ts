@@ -7,7 +7,7 @@ import { readJsonFile, writeFileRecursive } from "./lib/file";
 const instructions = new Map<string, string>();
 
 const AGNOSTIC_HEADER =
-	"The CLI changed only Prismic model files, not application code. Make these changes yourself, in this project's own framework and language. They are requirements, not code: choose an architecture first, then implement each one. `prismic docs view integrate` explains each requirement with protocols that work in any language.";
+	"The CLI changed only Prismic model files, not application code. Make these changes yourself, in this project's own framework and language. They are requirements, not code: choose an architecture first, implement each requirement, then run the checks at the end and report them in your final message. `prismic docs view integrate` explains each requirement with protocols that work in any language.";
 
 const HEADER =
 	"The CLI changed only Prismic model files, not application code. Make these changes yourself, adapted to this project; the reference code is Next.js (App Router, TypeScript, Cache Components). For other frameworks and languages, `prismic docs view integrate` explains each requirement without an SDK.";

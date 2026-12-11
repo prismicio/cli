@@ -43,18 +43,19 @@ const staticSiteGenerators = `
 const architecture = `
 ### Choose an architecture first
 
-A production website uses one of these two architectures. Plain server rendering that fetches Prismic on every request with no cache is for local development only: never ship it, even for a small marketing website. A short cache lifetime with no webhook purge (like \`s-maxage=60\` alone) doesn't count either. Whichever you pick, finish with step 8's checks.
+Do this before any other step. A production website uses one of these two architectures. Plain server rendering that fetches Prismic on every request with no cache is for local development only: never ship it, even for a small marketing website. A short cache lifetime with no webhook purge (like \`s-maxage=60\` alone) doesn't count either. The project's current setup doesn't choose for you: a project that already renders on request still needs the cache and the webhook route of cached server rendering. Whichever you pick, finish with step 8's checks.
 
 - **Cached server rendering**: the server renders pages, and a production cache keeps them until Prismic says they changed. The cache is shared by all server instances and survives restarts and deploys: the framework's page or data cache, a CDN with tag or URL purge, or a shared store (like Redis or the framework's cache backend). A dictionary in process memory is not enough. A webhook route purges only the changed pages, so updates show in seconds. The same server renders previews and the slice simulator, uncached. Pick it when changes must show in seconds, or you already run a server.
 - **Static output with a rebuild**: a build writes plain HTML for every page; the CDN serves it. The Prismic webhook calls the host's deploy hook (30–120 s). Previews and the slice simulator run in host functions or one small preview deployment, with the site's own templates. Pick it for marketing websites where a short rebuild is fine.
 - Fully static output and instant updates can't both hold. Never poll Prismic for changes: no timers or cron jobs that refetch, and no check of the master ref on each request. Previews use the same templates as live pages. Details: \`prismic docs view integrate#choose-an-architecture\`.
 - Done means: right after a publish, a page is still stale; after the webhook call or the rebuild, it is fresh; drafts show only with the preview cookie.
+- Report it: start your final message with \`Architecture: cached server rendering\` or \`Architecture: static output with a rebuild\`, then one line for each check in step 8 with what you ran and its result. If a check fails, fix the code and run it again; don't finish with a failing check.
 `.trim();
 
 const checks = `
 ### 8. Check the architecture before you finish
 
-Run these checks, and name the architecture you built (cached server rendering, or static output with a rebuild) in your summary:
+Run these checks. Start your final message with the architecture you built (\`Architecture: cached server rendering\` or \`Architecture: static output with a rebuild\`), then the result of each check:
 - Publish a change in Prismic, or wait for the Content API to serve one. Request a page that shows it, before any webhook call or rebuild. It must still show the old content: the page comes from a cache or from the build output. If it already shows the new content, nothing caches it: add a cache with a webhook route, or switch to static output.
 - Cached server rendering: \`POST\` Prismic's payload (\`{"type": "api-update", "documents": ["<document ID>"]}\`) to the webhook route. It answers 2xx, and the next request for the page shows the new content.
 - Static output with a rebuild: the build writes the new content; the deploy hook (\`prismic webhook create <deploy hook URL>\`) runs that build on publish.
@@ -77,13 +78,13 @@ export function setupReference(ctx: ReferenceContext = referenceContext()): stri
 	return `
 ## Integrate Prismic into the website
 
+${architecture}
+
 ${conventions}
 
 ${staticSiteGenerators}
 
 ${intro}
-
-${architecture}
 
 ### 1. Install packages
 
@@ -196,7 +197,13 @@ Requirements:
 - A page (reference: \`/slice-simulator\`) that renders the slices Prismic sends it with the slice components map, so editors see slices while they model them.${agnostic ? " It renders them with the same slice components or templates as live pages." : ""}
 - Only the Type Builder's slice previews use it. Page-level live editing in the Page Builder uses the preview route (see Previews).
 - The Type Builder loads it in an iframe from \`https://*.prismic.io\`, so allow that origin to frame it (see Previews).
-- Without an official integration, build it with \`@prismicio/simulator\` (\`SimulatorManager\` from \`@prismicio/simulator/kit\`) and \`lz-string\`${agnostic ? " in a small browser script (load them from a CDN without a bundler); the server renders the slices from the `state` query parameter" : ""}. Protocol, required DOM classes, and a vanilla JavaScript client: \`prismic docs view integrate#slice-simulator\`.
+- Without an official integration, build it with \`@prismicio/simulator\` (\`SimulatorManager\` from \`@prismicio/simulator/kit\`) and \`lz-string\`${agnostic ? " in a small browser script; the server renders the slices from the `state` query parameter" : ""}. Protocol, required DOM classes, and a vanilla JavaScript client: \`prismic docs view integrate#slice-simulator\`.${
+	agnostic
+		? `
+- On a stack that isn't JavaScript, or has no bundler, import both as ES modules from a CDN in a \`<script type="module">\`: \`import { SimulatorManager, StateEventType } from "https://esm.sh/@prismicio/simulator@0.2/kit"\` and \`import lzString from "https://esm.sh/lz-string@1"\`. Don't add npm, a \`package.json\`, or a bundler for this script.
+- Query string parsing turns \`+\` in \`state\` into a space. Turn spaces back into \`+\` before you decompress it (lz-string's own decompressor does this), and don't reject \`state\` for its characters.`
+		: ""
+}
 ${code(
 	`Reference:\n${fence(
 		"tsx",
