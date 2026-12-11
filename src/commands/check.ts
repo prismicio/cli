@@ -6,6 +6,7 @@ import {
 	type CheckResult,
 	classifyCaching,
 	contentTexts,
+	coreTexts,
 	cookieHeader,
 	docs,
 	findToolbar,
@@ -29,6 +30,7 @@ import {
 	getOAuthApps,
 	getCoreDocument,
 	getCoreDocumentData,
+	getCoreDocumentHistory,
 	getPreviews,
 	getRepositoryApiAccess,
 	getSimulatorUrl,
@@ -302,19 +304,31 @@ export default createCommand(config, async ({ positionals, values }) => {
 		pages.results.push(pass(`${page.url.pathname} answers 200`));
 		if (document) {
 			const texts = contentTexts(document.data);
-			pages.results.push(
-				showsText(page.body, texts)
-					? pass(`${page.url.pathname} shows the published content of document ${document.id}`)
-					: texts.some((text) => text.trim().length >= 4)
-						? fail(
-								`${page.url.pathname} doesn't show the text of document ${document.id}`,
-								`render the document's fields and slices on its page. See ${docs("pages")}.`,
-							)
-						: warn(
-								`Document ${document.id} has no text to look for on ${page.url.pathname}`,
-								"publish a page with text, or pass `--path`.",
-							),
-			);
+			if (showsText(page.body, texts))
+				pages.results.push(
+					pass(`${page.url.pathname} shows the published content of document ${document.id}`),
+				);
+			else if (!texts.some((text) => text.trim().length >= 4))
+				pages.results.push(
+					warn(
+						`Document ${document.id} has no text to look for on ${page.url.pathname}`,
+						"publish a page with text, or pass `--path`.",
+					),
+				);
+			else if (await showsOlderVersion(document.id, page.body, texts, api))
+				pages.results.push(
+					warn(
+						`${page.url.pathname} shows an older version of document ${document.id}`,
+						"expected if a cache or the build output holds the page until the webhook call or the rebuild: call the webhook route with Prismic's payload, or rebuild, then run `prismic check` again. If neither refreshes it, fix the purge or the build.",
+					),
+				);
+			else
+				pages.results.push(
+					fail(
+						`${page.url.pathname} doesn't show the text of document ${document.id}`,
+						`render the document's fields and slices on its page. See ${docs("pages")}.`,
+					),
+				);
 		}
 		const toolbar = findToolbar(page.body);
 		pages.results.push(
@@ -476,14 +490,17 @@ export default createCommand(config, async ({ positionals, values }) => {
 				),
 			);
 		const markers = /slice-simulator/.test(empty.body) && /data-slice-zone/.test(empty.body);
-		simulator.results.push(
-			markers
-				? pass("The page has the `slice-simulator` and `data-slice-zone` markers")
-				: warn(
-						"The server-rendered page lacks the `slice-simulator` class or the `data-slice-zone` attribute",
-						`the simulator script finds slices through them; add them unless a component adds them in the browser. See ${docs("slice-simulator")}.`,
-					),
-		);
+		// The official SDKs' simulator components add them in the browser.
+		const officialSdk = ["next", "nuxt", "sveltekit"].includes(adapter?.reference.framework ?? "");
+		if (markers || !officialSdk)
+			simulator.results.push(
+				markers
+					? pass("The page has the `slice-simulator` and `data-slice-zone` markers")
+					: warn(
+							"The server-rendered page lacks the `slice-simulator` class or the `data-slice-zone` attribute",
+							`the simulator script finds slices through them; add them unless a component adds them in the browser. See ${docs("slice-simulator")}.`,
+						),
+			);
 		const slices = adapter ? await adapter.getSlices().catch(() => []) : [];
 		if (slices.length === 0)
 			simulator.results.push(
@@ -532,6 +549,28 @@ export default createCommand(config, async ({ positionals, values }) => {
 	if (sections.some((section) => section.results.some((result) => result.status === "FAIL")))
 		process.exitCode = 1;
 });
+
+/** Whether a page shows text from an earlier version of a document, and not from the published one. */
+async function showsOlderVersion(
+	id: string,
+	html: string,
+	published: string[],
+	api: Parameters<typeof getCoreDocument>[1],
+): Promise<boolean> {
+	try {
+		const { versions } = await getCoreDocument(id, api);
+		const current = versions.find((v) => v.status === "published")?.version_id;
+		if (!current) return false;
+		const history = await getCoreDocumentHistory(id, current, api);
+		for (const version of history.filter((v) => v.wentLive && v.id !== current).slice(0, 5)) {
+			const texts = coreTexts(await getCoreDocumentData(version.id, api)).filter(
+				(text) => !published.includes(text),
+			);
+			if (showsText(html, texts)) return true;
+		}
+	} catch {}
+	return false;
+}
 
 async function checkDraft(args: {
 	api: {

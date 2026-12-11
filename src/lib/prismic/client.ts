@@ -578,6 +578,28 @@ export async function getCoreDocument(
 	});
 }
 
+/** A document's earlier versions, newest first. */
+export async function getCoreDocumentHistory(
+	id: string,
+	baseVersionId: string,
+	config: RepositoryConfig,
+): Promise<{ id: string; wentLive?: boolean }[]> {
+	const url = new URL(
+		`core/documents/${encodeURIComponent(id)}/history`,
+		getRepositoryDomainUrl(config.repo, config.host),
+	);
+	url.searchParams.set("base_version_id", baseVersionId);
+	const { results } = await request(url, {
+		headers: { Authorization: `Bearer ${await config.getToken()}` },
+		onUnauthorized: config.onUnauthorized,
+		schema: z.looseObject({
+			results: z.array(z.looseObject({ id: z.string(), wentLive: z.optional(z.boolean()) })),
+		}),
+		notFoundMessage: `Document not found: ${id}`,
+	});
+	return results;
+}
+
 /** A document version's data, in the Core API's shape. */
 export async function getCoreDocumentData(
 	versionId: string,

@@ -258,6 +258,10 @@ function textSlots(data: Record<string, unknown>): TextSlot[] {
 	return slots;
 }
 
+/** The rich text and key text values of a document's Core API data. */
+export const coreTexts = (data: Record<string, unknown>): string[] =>
+	textSlots(data).map((slot) => slot.text);
+
 /**
  * A copy of a document's data with a marker added to a text the live page shows, so a check can
  * find the draft in a previewed page. `undefined` if the page shows none of its text.
