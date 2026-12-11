@@ -10,7 +10,9 @@ export function addInstruction(key: string, markdown: string): void {
 
 export function printInstructions(): void {
 	if (instructions.size === 0) return;
-	const sections = [...instructions.values()];
+	const sections = [...instructions].sort(
+		([a], [b]) => Number(b === "setup") - Number(a === "setup"),
+	);
 	console.info(
 		[
 			"",
@@ -18,9 +20,9 @@ export function printInstructions(): void {
 			"",
 			"# Code changes for you to make",
 			"",
-			"The CLI writes only the Prismic model files in `.prismic/` and `prismic.config.json`, never application code. Make the changes below yourself, adapted to this project's framework, language, file layout, and conventions. The reference code is Next.js (App Router, TypeScript, Cache Components): use it as is in such a project, and translate it otherwise.",
+			"The CLI changed only Prismic model files, not application code. Make these changes yourself, adapted to this project; the reference code is Next.js (App Router, TypeScript, Cache Components).",
 			"",
-			...sections.flatMap((section) => [section, ""]),
+			...sections.flatMap(([, section]) => [section, ""]),
 		].join("\n"),
 	);
 	instructions.clear();

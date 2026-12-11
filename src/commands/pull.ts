@@ -80,7 +80,7 @@ export default createCommand(config, async ({ values }) => {
 				  prismic pull
 
 				Other options:
-				  prismic push --force   Keep local edits, overwrite remote
+				  prismic push           Keep local edits, overwrite remote
 				  prismic pull --force   Discard local edits, adopt remote
 			`);
 		}

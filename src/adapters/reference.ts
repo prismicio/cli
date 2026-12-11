@@ -57,11 +57,7 @@ Reference:
 ${fence(
 	"ts",
 	`
-import type { SliceComponentProps } from "@prismicio/react";
-import type { ComponentType } from "react";
-
-// eslint-disable-next-line @typescript-eslint/no-explicit-any
-export const components: Record<string, ComponentType<SliceComponentProps<any>>> = {};
+export const components = {};
 `,
 	"slices/index.ts",
 )}
@@ -196,23 +192,13 @@ npx prismic preview set-simulator http://localhost:3000/slice-simulator
 `;
 }
 
-export function typesReference(types: string, mode: string): string {
-	if (mode === "command") {
-		return `
-## Update the TypeScript types
-
-The models changed. If the project uses TypeScript, regenerate its Prismic types: run \`npx prismic gen types\`, which prints the whole types file, and save the output (reference: \`prismicio-types.d.ts\` at the project root). Components and pages read them from \`@prismicio/client\`'s \`Content\` namespace, such as \`Content.HeroSlice\` or \`Content.PageDocument\`.
-
-Reference:
-${fence("sh", "npx prismic gen types > prismicio-types.d.ts")}
-`;
-	}
+export function typesReference(): string {
 	return `
 ## Update the TypeScript types
 
-The models changed. If the project uses TypeScript, replace its Prismic types file (reference: \`prismicio-types.d.ts\` at the project root) with this content. Components and pages read the types from \`@prismicio/client\`'s \`Content\` namespace, such as \`Content.HeroSlice\` or \`Content.PageDocument\`. Without TypeScript, skip this.
+The models changed. If the project uses TypeScript, regenerate its Prismic types file. Components and pages read the types from \`@prismicio/client\`'s \`Content\` namespace, such as \`Content.HeroSlice\` or \`Content.PageDocument\`.
 
-${fence("ts", types, "prismicio-types.d.ts")}
+${fence("sh", "npx prismic gen types > prismicio-types.d.ts")}
 `;
 }
 
@@ -375,21 +361,29 @@ type ${name}Props = SliceComponentProps<Content.${type}>;
 export default function ${name}({ slice }: ${name}Props) {
   return (
     <section data-slice-type={slice.slice_type} data-slice-variation={slice.variation}>
-${markup || `      {/* ${model.name} has no fields yet. */}`}
+${markup}
     </section>
   );
 }
 `;
 }
 
-export function sliceCreatedReference(model: SharedSliceModel): string {
-	const name = pascalCase(model.name);
-	return `
-## Write the "${model.name}" slice component (id: \`${model.id}\`)
+function hasFields(model: SharedSliceModel): boolean {
+	return model.variations.some(
+		(variation) =>
+			Object.keys(variation.primary ?? {}).length + Object.keys(variation.items ?? {}).length > 0,
+	);
+}
 
+function sliceSpec(model: SharedSliceModel): string {
+	const name = pascalCase(model.name);
+	if (!hasFields(model)) {
+		return `The slice has no fields yet. Later commands that add fields print the full component. If you are still building the model, write the component when it is done.`;
+	}
+	return `
 Requirements:
 - A component that renders \`${model.id}\` slices. It receives the slice (\`slice.slice_type\`, \`slice.variation\`, \`slice.primary\`).
-- Add it to the slice components map under the key \`${model.id}\`.
+- The slice components map has it under the key \`${model.id}\`.
 - Render every field of every variation; style it like the rest of the website.
 
 Fields:
@@ -400,6 +394,14 @@ ${fence("tsx", sliceComponent(model), `slices/${name}/index.tsx`)}
 
 Add it to the map:
 ${fence("ts", `import ${name} from "./${name}";\n\nexport const components = {\n  // ...\n  ${model.id}: ${name},\n};`, "slices/index.ts")}
+`.trim();
+}
+
+export function sliceCreatedReference(model: SharedSliceModel): string {
+	return `
+## Write the "${model.name}" slice component (id: \`${model.id}\`)
+
+${sliceSpec(model)}
 `;
 }
 
@@ -494,10 +496,10 @@ export function sliceUpdatedReference(
 	return `
 ## Update the "${after.name}" slice component (id: \`${after.id}\`)
 
+This replaces earlier instructions for this slice. Changes:
 ${lines.join("\n")}
 
-All fields now:
-${sliceFields(after)}
+${sliceSpec(after)}
 `;
 }
 
@@ -619,7 +621,7 @@ export function pageReference(model: DynamicCustomTypeModel, routePath: string):
 
 Requirements:
 - Serve the type's documents at its route, \`${routePath}\` (from \`prismic.config.json\`; edit it there to change the URL, and keep the two in sync).
-- Fetch the document with the Prismic client, ${model.repeatable ? `by its UID (\`getByUID("${model.id}", uid)\`)` : `as a singleton (\`getSingle("${model.id}")\`)`}, with the preview ref when previewing. Answer 404 when it does not exist.
+- Fetch the document with the Prismic client, ${model.repeatable ? `by its UID (\`getByUID("${model.id}", uid)\`)` : `as a singleton (\`getSingle("${model.id}")\`)`}, with the preview ref when previewing. Answer 404 when it does not exist. (In the reference, the page reads the preview cookie and then streams, so an unknown ${model.repeatable ? "UID" : "page"} renders the not-found page with HTTP status 200. That is a known Cache Components limit.)
 - Render its slice zone with the slice components map, and its other fields.
 - If the framework caches or prebuilds pages: cache the content for as long as possible, tag it with the document so the webhook route can invalidate it, and don't cache previewed content.
 

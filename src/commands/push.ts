@@ -24,21 +24,21 @@ const config = {
 		Local models are the source of truth. Remote models are created,
 		updated, or deleted to match.
 
-		Prismic keeps model history in git. Commit model changes before you push
-		them. Pushing creates and updates models and never changes documents.
-		Deleting a remote model needs --force.
+		Prismic keeps model history in git, so commit model files with the code
+		that uses them. Pushing creates and updates models and never changes
+		documents. Deleting a remote model needs --force.
 
 		Run \`prismic docs view cli#push-models-to-prismic\` for details.
 	`,
 	agents: `
 		Use --force only when the user asks for it. It lets push delete remote
-		models and skips the git check.
+		models.
 	`,
 	options: {
 		force: {
 			type: "boolean",
 			short: "f",
-			description: "Skip the git history and deletion checks",
+			description: "Allow deleting remote models",
 		},
 		repo: { type: "string", short: "r", description: "Repository or environment domain" },
 		env: {
@@ -70,7 +70,7 @@ export default createCommand(config, async ({ values }) => {
 		adapter.getSliceLibraries(),
 	]);
 
-	if (!force && gitRoot) {
+	if (gitRoot) {
 		const dirtyPaths = await getDirtyPaths(gitRoot);
 		const dirtyFiles = dirtyPaths
 			.filter(
@@ -83,16 +83,9 @@ export default createCommand(config, async ({ values }) => {
 			.map((path) => relativePathname(projectRoot, path));
 
 		if (dirtyFiles.length > 0) {
-			throw new CommandError(`
-				Local model files have uncommitted changes. Prismic keeps model history in
-				git. Commit model changes before you push them:
-
-				  git add ${dirtyFiles.join(" ")}
-				  git commit -m "Update Prismic models"
-				  prismic push
-
-				Or skip the check with \`prismic push --force\`.
-			`);
+			console.warn(
+				`Pushing uncommitted model files. Prismic keeps model history in git, so commit them with your other changes: ${dirtyFiles.join(", ")}`,
+			);
 		}
 	}
 

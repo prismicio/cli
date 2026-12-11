@@ -159,7 +159,7 @@ describe("with an isolated repository", () => {
 		expect(stdout).toContain(`${customType.id} (custom type)`);
 	});
 
-	it("lists the commit as the first step when model files are uncommitted", async ({
+	it("suggests push and not pull when model files are uncommitted", async ({
 		expect,
 		project,
 		prismic,
@@ -173,12 +173,10 @@ describe("with an isolated repository", () => {
 
 		const { stdout, stderr, exitCode } = await prismic("status", ["--repo", repo]);
 		expect(exitCode, stderr).toBe(0);
-		expect(stdout).toContain(
-			"Prismic keeps model history in git. Commit model changes before you push or pull them.",
-		);
+		expect(stdout).toContain("Local model files have uncommitted changes");
 		expect(stdout).toContain("Next:");
-		expect(stdout.indexOf("git commit")).toBeLessThan(stdout.indexOf("prismic push"));
-		expect(stdout).toContain("prismic push  # creates 1, updates 0, deletes 0");
+		expect(stdout).toContain("creates 1, updates 0, deletes 0");
+		expect(stdout).not.toContain("prismic pull");
 		expect(stdout).not.toContain("--force");
 	});
 });

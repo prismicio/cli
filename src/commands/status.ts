@@ -19,8 +19,7 @@ const config = {
 		Show local vs remote model differences.
 
 		Reports what would be pushed to or pulled from Prismic, plus any local
-		model files with uncommitted git changes that must be committed before
-		pull and push.
+		model files with uncommitted git changes.
 	`,
 	options: {
 		repo: { type: "string", short: "r", description: "Repository or environment domain" },
@@ -134,17 +133,23 @@ export default createCommand(config, async ({ values }) => {
 	if (dirtyModelFiles.length > 0) {
 		console.info("");
 		console.info(
-			"Prismic keeps model history in git. Commit model changes before you push or pull them.",
+			inSync
+				? "Local model files have uncommitted changes. Commit them with the code that uses them."
+				: "Local model files have uncommitted changes, so local is newer. Push them, and commit them with the code that uses them.",
 		);
-		next.push(`git add ${dirtyModelFiles.join(" ")}`);
-		next.push(`git commit -m "Update Prismic models"`);
 	}
 	if (diff && !inSync) {
 		const pushI = diff.customTypes.insert.length + diff.slices.insert.length;
 		const pushU = diff.customTypes.update.length + diff.slices.update.length;
 		const pushD = diff.customTypes.delete.length + diff.slices.delete.length;
-		next.push(`prismic push  # creates ${pushI}, updates ${pushU}, deletes ${pushD}`);
-		next.push(`prismic pull  # creates ${pushD}, updates ${pushU}, deletes ${pushI}`);
+		next.push(
+			`prismic push  # make Prismic match local: creates ${pushI}, updates ${pushU}, deletes ${pushD}`,
+		);
+		if (dirtyModelFiles.length === 0) {
+			next.push(
+				`prismic pull  # discard local changes to match Prismic: creates ${pushD}, updates ${pushU}, deletes ${pushI}`,
+			);
+		}
 	}
 
 	if (next.length > 0) {

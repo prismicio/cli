@@ -259,8 +259,7 @@ export class Adapter {
 
 	// Called after every model change. Queues the types update for the agent.
 	async generateTypes(): Promise<void> {
-		const mode = process.env.PRISMIC_EXPERIMENT_TYPES ?? "inline";
-		addInstruction("types", typesReference(mode === "command" ? "" : await this.getTypes(), mode));
+		addInstruction("types", typesReference());
 	}
 
 	async getEnvironment(): Promise<string | undefined> {
