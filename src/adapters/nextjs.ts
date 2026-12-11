@@ -1,4 +1,4 @@
-import { readFile } from "node:fs/promises";
+import { readFile, rm } from "node:fs/promises";
 import { posix, relative } from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -105,6 +105,7 @@ export class NextJsAdapter extends Adapter {
 				revalidateRouteTemplate({ supportsCacheLife, cacheComponents, typescript }),
 			);
 		}
+		await deleteStarterHomePage();
 	}
 
 	async getSetupInstructions(): Promise<string | undefined> {
@@ -220,6 +221,20 @@ export class NextJsAdapter extends Adapter {
 				contents: pageTemplate({ model, routePath, typescript, appRouter, cacheComponents }),
 			},
 		];
+	}
+}
+
+// The create-next-app home pages lose these lines once someone edits them.
+const STARTER_HOME_PAGE =
+	/get started by editing|to get started, edit the|<main>\s*<div>hello world!<\/div>\s*<\/main>/i;
+
+async function deleteStarterHomePage(): Promise<void> {
+	const sourceRoot = await getSourceRoot();
+	const basename = (await checkUsesAppRouter()) ? "app/page" : "pages/index";
+	for (const extension of ["js", "jsx", "ts", "tsx"]) {
+		const path = new URL(`${basename}.${extension}`, sourceRoot);
+		const contents = await readFile(path, "utf8").catch(() => "");
+		if (STARTER_HOME_PAGE.test(contents)) await rm(path);
 	}
 }
 

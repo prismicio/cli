@@ -458,6 +458,26 @@ it("supports Next.js Cache Components", async ({ expect, project, prismic }) => 
 	});
 });
 
+it("deletes the Next.js starter home page", async ({ expect, project, prismic }) => {
+	await writeFile(
+		new URL("app/page.tsx", project),
+		"export default function Home() {\n  return <h1>To get started, edit the <code>page.tsx</code> file.</h1>;\n}\n",
+	);
+
+	const { stderr, exitCode } = await prismic("gen", ["setup", "--no-install"]);
+	expect(exitCode, stderr).toBe(0);
+	await expect(project).not.toHaveFile("app/page.tsx");
+});
+
+it("keeps a changed Next.js home page", async ({ expect, project, prismic }) => {
+	const homePage = "export default function Home() {\n  return <h1>My site</h1>;\n}\n";
+	await writeFile(new URL("app/page.tsx", project), homePage);
+
+	const { stderr, exitCode } = await prismic("gen", ["setup", "--no-install"]);
+	expect(exitCode, stderr).toBe(0);
+	expect(await readFile(new URL("app/page.tsx", project), "utf8")).toBe(homePage);
+});
+
 it("works when Next.js is declared but not installed", async ({ expect, project, prismic }) => {
 	// node_modules is absent, so the Next.js version cannot be read.
 	await rm(new URL("node_modules/next/", project), { recursive: true });
