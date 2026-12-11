@@ -1,5 +1,6 @@
 import { detectAgent } from "../lib/ai";
 import { createCommandRouter } from "../lib/command";
+import check from "./check";
 import dev from "./dev";
 import docs from "./docs";
 import env from "./env";
@@ -58,12 +59,20 @@ export default createCommandRouter({
 			which the Page Builder loads live slice previews from.
 			Run \`prismic docs view previews\` for details.
 		`,
+			CHECK: `
+			When a website integration is done, run \`prismic check <site URL>\`
+			against the running site. Fix every FAIL and run it again.
+		`,
 		}),
 	},
 	commands: {
 		init: {
 			handler: init,
 			description: "Initialize a Prismic project",
+		},
+		check: {
+			handler: check,
+			description: "Check a running site's Prismic integration",
 		},
 		docs: {
 			handler: docs,

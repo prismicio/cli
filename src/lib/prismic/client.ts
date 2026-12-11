@@ -556,6 +556,72 @@ export async function deleteRelease(id: string, config: RepositoryConfig): Promi
 	});
 }
 
+const DocumentVersionSchema = z.looseObject({ version_id: z.string(), status: z.string() });
+
+/** A document's versions and tags, from the Core API. */
+export async function getCoreDocument(
+	id: string,
+	config: RepositoryConfig,
+): Promise<{ versions: { version_id: string; status: string }[]; tags?: string[] }> {
+	const url = new URL(
+		`core/documents/${encodeURIComponent(id)}`,
+		getRepositoryDomainUrl(config.repo, config.host),
+	);
+	return request(url, {
+		headers: { Authorization: `Bearer ${await config.getToken()}` },
+		onUnauthorized: config.onUnauthorized,
+		schema: z.looseObject({
+			versions: z.array(DocumentVersionSchema),
+			tags: z.optional(z.array(z.string())),
+		}),
+		notFoundMessage: `Document not found: ${id}`,
+	});
+}
+
+/** A document version's data, in the Core API's shape. */
+export async function getCoreDocumentData(
+	versionId: string,
+	config: RepositoryConfig,
+): Promise<Record<string, unknown>> {
+	const url = new URL(
+		`core/documents/data/${encodeURIComponent(versionId)}`,
+		getRepositoryDomainUrl(config.repo, config.host),
+	);
+	return request(url, {
+		headers: { Authorization: `Bearer ${await config.getToken()}` },
+		onUnauthorized: config.onUnauthorized,
+		schema: z.record(z.string(), z.unknown()),
+		notFoundMessage: `Document version not found: ${versionId}`,
+	});
+}
+
+/** Saves a version of a document in a release. The published version doesn't change. */
+export async function stageDocumentInRelease(
+	args: {
+		id: string;
+		releaseId: string;
+		baseVersionId: string;
+		data: Record<string, unknown>;
+		tags: string[];
+	},
+	config: RepositoryConfig,
+): Promise<void> {
+	const url = new URL(
+		`core/documents/${encodeURIComponent(args.id)}/release`,
+		getRepositoryDomainUrl(config.repo, config.host),
+	);
+	url.searchParams.set("release_id", args.releaseId);
+	url.searchParams.set("base_version_id", args.baseVersionId);
+	await request(url, {
+		method: "PUT",
+		json: { integration_field_ids: [], tags: args.tags, data: args.data },
+		headers: { Authorization: `Bearer ${await config.getToken()}` },
+		onUnauthorized: config.onUnauthorized,
+		notFoundMessage: `Document not found: ${args.id}`,
+		unknownErrorMessage: "Failed to save the document in the release",
+	});
+}
+
 const WebhookTriggersSchema = z.object({
 	documentsPublished: z.boolean(),
 	documentsUnpublished: z.boolean(),
