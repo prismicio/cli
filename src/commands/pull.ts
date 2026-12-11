@@ -5,7 +5,7 @@ import { getDirtyPaths, getGitRoot } from "../lib/git";
 import { diffModels, getRemoteModels } from "../lib/prismic/models";
 import { completeOnboardingSteps } from "../lib/prismic/onboarding";
 import { isDescendant, relativePathname } from "../lib/url";
-import { findProjectRoot, getRepositoryName } from "../project";
+import { COMMIT_MODELS_NOTICE, findProjectRoot, getRepositoryName } from "../project";
 
 const config = {
 	name: "prismic pull",
@@ -149,4 +149,5 @@ export default createCommand(config, async ({ values }) => {
 	console.info(
 		`Inserted ${diff.slices.insert.length}, updated ${diff.slices.update.length}, deleted ${diff.slices.delete.length} slices`,
 	);
+	console.info(COMMIT_MODELS_NOTICE);
 });

@@ -417,24 +417,29 @@ function importHint(widget: DynamicWidgetModel): string {
 	return source ? ` (import \`${source[0]}\` from \`${source[1]}\`)` : "";
 }
 
-function diffFields(before: Fields, after: Fields, path: string): string[] {
+function renderHint(widget: DynamicWidgetModel, path: string): string {
+	return ` Render it, for example: \`${renderField(widget, path).replace(/\n\s*/g, " ")}\`${importHint(widget)}`;
+}
+
+function diffFields(before: Fields, after: Fields, path: string, brief = false): string[] {
 	const lines: string[] = [];
 	for (const [id, widget] of Object.entries(after)) {
 		const previous = before[id];
 		if (!previous) {
 			lines.push(
-				`- Added \`${path}.${id}\` (${fieldType(widget)}). Render it, for example: \`${renderField(widget, `${path}.${id}`).replace(/\n\s*/g, " ")}\`${importHint(widget)}`,
+				`- Added \`${path}.${id}\` (${fieldType(widget)}).${brief ? "" : renderHint(widget, `${path}.${id}`)}`,
 			);
 		} else if (JSON.stringify(previous) !== JSON.stringify(widget)) {
 			if (previous.type !== widget.type || fieldType(previous) !== fieldType(widget)) {
 				lines.push(
-					`- Changed \`${path}.${id}\` from ${fieldType(previous)} to ${fieldType(widget)}. Render it, for example: \`${renderField(widget, `${path}.${id}`).replace(/\n\s*/g, " ")}\`${importHint(widget)}`,
+					`- Changed \`${path}.${id}\` from ${fieldType(previous)} to ${fieldType(widget)}.${brief ? "" : renderHint(widget, `${path}.${id}`)}`,
 				);
 			} else if (widget.type === "Group") {
 				const inner = diffFields(
 					((previous.config as { fields?: Fields })?.fields ?? {}) as Fields,
 					((widget.config as { fields?: Fields })?.fields ?? {}) as Fields,
 					`item`,
+					brief,
 				);
 				if (inner.length)
 					lines.push(
@@ -468,11 +473,13 @@ export function sliceUpdatedReference(
 				(previous?.primary ?? {}) as Fields,
 				(variation.primary ?? {}) as Fields,
 				"slice.primary",
+				true,
 			),
 			...diffFields(
 				(previous?.items ?? {}) as Fields,
 				(variation.items ?? {}) as Fields,
 				"slice.items[i]",
+				true,
 			),
 		];
 		if (changes.length) {
@@ -624,6 +631,7 @@ Requirements:
 - Fetch the document with the Prismic client, ${model.repeatable ? `by its UID (\`getByUID("${model.id}", uid)\`)` : `as a singleton (\`getSingle("${model.id}")\`)`}, with the preview ref when previewing. Answer 404 when it does not exist. (In the reference, the page reads the preview cookie and then streams, so an unknown ${model.repeatable ? "UID" : "page"} renders the not-found page with HTTP status 200. That is a known Cache Components limit.)
 - Render its slice zone with the slice components map, and its other fields.
 - If the framework caches or prebuilds pages: cache the content for as long as possible, tag it with the document so the webhook route can invalidate it, and don't cache previewed content.
+- Next.js generates the route types (\`PageProps\`) during \`next dev\` or \`next build\`. Run \`npx next typegen\` before \`tsc\`.
 
 Fields:
 ${fields}

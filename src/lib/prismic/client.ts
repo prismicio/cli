@@ -1060,5 +1060,5 @@ export async function getDocsPageContent(path: string, config: DocsConfig): Prom
 }
 
 function getDocsUrl(host = DEFAULT_DOCS_HOST): URL {
-	return new URL(`https://${host}/docs/`);
+	return new URL("docs/", host.includes("://") ? new URL(host) : `https://${host}`);
 }

@@ -162,6 +162,9 @@ class MissingLegacySliceMachineConfigError extends Error {
 	message = `Could not find a ${LEGACY_SLICE_MACHINE_CONFIG_FILENAME} file.`;
 }
 
+export const COMMIT_MODELS_NOTICE =
+	"`.prismic/` and `prismic.config.json` are project files. Commit them with the code.";
+
 export async function findProjectRoot(): Promise<URL> {
 	let configPath;
 	try {

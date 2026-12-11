@@ -323,7 +323,7 @@ async function syncModels(
 	}
 	const pulled = changes.pull.filter((id) => id in remoteFingerprints);
 	if (pulled.length > 0) onPull(pulled);
-	printInstructions();
+	await printInstructions();
 
 	const toPush = push ? changes.push : [];
 	await writeRemoteModels(diffModels(pick(local, toPush), pick(remote, toPush)), release);

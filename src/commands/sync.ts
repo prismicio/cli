@@ -102,7 +102,7 @@ export default createCommand(config, async ({ values }) => {
 					const timestamp = new Date().toLocaleTimeString();
 					console.info(`[${timestamp}] Changes detected in ${changed.join(" and ")}`);
 				}
-				printInstructions();
+				await printInstructions();
 			}
 
 			consecutiveErrors = 0;

@@ -20,6 +20,7 @@ import { ForbiddenRequestError, UnauthorizedRequestError } from "../lib/request"
 import { sentryCaptureError } from "../lib/sentry";
 import { dedent } from "../lib/string";
 import {
+	COMMIT_MODELS_NOTICE,
 	type Config,
 	createConfig,
 	deleteLegacySliceMachineConfig,
@@ -306,6 +307,7 @@ export default createCommand(config, async ({ values }) => {
 		console.info("Run `prismic type create <name>` to create a content type.");
 		console.info("Run `prismic pull` to pull models from Prismic.");
 	}
+	console.info(COMMIT_MODELS_NOTICE);
 
 	if (!noSetup && !existingConfig) adapter.addSetupInstructions();
 });

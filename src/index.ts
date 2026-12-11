@@ -228,7 +228,7 @@ async function main(): Promise<void> {
 	try {
 		if (isTracked) trackCommandStart(command);
 		await router();
-		printInstructions();
+		await printInstructions(taskId);
 		if (isTracked) trackCommandEnd();
 	} catch (error) {
 		process.exitCode = 1;
