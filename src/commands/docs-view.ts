@@ -4,6 +4,7 @@ import { env } from "../env";
 import { CommandError, createCommand, type CommandConfig } from "../lib/command";
 import { stringify } from "../lib/json";
 import { getDocsPageContent } from "../lib/prismic/client";
+import { NotFoundRequestError } from "../lib/request";
 import { getAnalyticsHeaders } from "../tracking";
 
 const config = {
@@ -32,10 +33,18 @@ export default createCommand(config, async ({ positionals, values }) => {
 	const path = hashIndex >= 0 ? rawPath.slice(0, hashIndex) : rawPath;
 	const anchor = hashIndex >= 0 ? rawPath.slice(hashIndex + 1) : undefined;
 
-	let markdown = await getDocsPageContent(path, {
-		host: env.PRISMIC_DOCS_HOST,
-		headers: getAnalyticsHeaders(),
-	});
+	let markdown: string;
+	try {
+		markdown = await getDocsPageContent(path, {
+			host: env.PRISMIC_DOCS_HOST,
+			headers: getAnalyticsHeaders(),
+		});
+	} catch (error) {
+		if (!(error instanceof NotFoundRequestError)) throw error;
+		throw new CommandError(
+			`${error.message}\nFor frameworks without a dedicated guide (anything but Next.js, Nuxt, and SvelteKit), read \`prismic docs view integrate\`. Run \`prismic docs list\` to see the available pages.`,
+		);
+	}
 
 	if (anchor) {
 		const section = extractSection(markdown, anchor);

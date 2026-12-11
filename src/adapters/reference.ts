@@ -69,6 +69,7 @@ Requirements:
 - An exit preview route (reference: \`GET /api/exit-preview\`). It deletes the cookie (same \`Path\`, \`SameSite\`, and \`Secure\`) and answers 200 with \`Cache-Control: no-store\`.
 - Pages fetch content with the cookie's value as the ref (\`{ ref }\`) when it is set, and never cache previewed content as published content.
 - The Prismic toolbar script on every page: \`https://static.cdn.prismic.io/prismic.js?new=true&repo=<repositoryName>\`. It shows the preview bar and lets editors leave the preview. It fires \`prismicPreviewUpdate\` and \`prismicPreviewEnd\` on \`window\`, and reloads the page unless you call \`preventDefault()\`.
+- Live editing in the Page Builder uses the preview route and the toolbar, not the slice simulator. After each save, the Page Builder reloads the site in an iframe through the preview route with a new token.
 - The Page Builder loads previewed pages and the preview route in an iframe from \`https://*.prismic.io\`. Allow it: send \`Content-Security-Policy: frame-ancestors 'self' https://*.prismic.io\` and no \`X-Frame-Options: DENY\` (some frameworks, like Django, deny framing by default).
 - Details: \`prismic docs view integrate#previews\`.
 
@@ -123,7 +124,8 @@ ${fence(
 
 Requirements:
 - A page (reference: \`/slice-simulator\`) that renders the slices Prismic sends it with the slice components map, so editors see slices while they model them.
-- The Page Builder loads it in an iframe from \`https://*.prismic.io\`, so allow that origin to frame it (see Previews).
+- Only the Type Builder's slice previews use it. Page-level live editing in the Page Builder uses the preview route (see Previews).
+- The Type Builder loads it in an iframe from \`https://*.prismic.io\`, so allow that origin to frame it (see Previews).
 - Without an official integration, build it with \`@prismicio/simulator\` (\`SimulatorManager\` from \`@prismicio/simulator/kit\`) and \`lz-string\`. Protocol, required DOM classes, and a vanilla JavaScript client: \`prismic docs view integrate#slice-simulator\`.
 
 Reference:
@@ -193,6 +195,8 @@ npx prismic preview add http://localhost:<port>/api/preview --name Development
 npx prismic preview set-simulator http://localhost:<port>/slice-simulator
 `,
 )}
+
+The first time the user opens a slice preview in the Type Builder, Prismic asks for the simulator URL ("Set up your local simulator", prefilled with \`http://localhost:3000/slice-simulator\`), even when \`prismic preview set-simulator\` set a different URL. Tell the user to enter their simulator URL there (such as \`http://localhost:<port>/slice-simulator\`) and click Connect.
 `;
 }
 
