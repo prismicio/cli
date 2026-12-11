@@ -11,3 +11,4 @@ export const UPDATE_NOTIFIER_STATE_PATH = new URL("update-notifier.json", CONFIG
 export const ANALYTICS_IDS_PATH = new URL("analytics.json", CONFIG_DIR);
 export const INSTRUCTIONS_STATE_PATH = new URL("instructions.json", CONFIG_DIR);
 export const PUBLISH_TESTS_PATH = new URL("publish-tests.json", CONFIG_DIR);
+export const PUBLISH_PENDING_PATH = new URL("publish-test-pending.json", CONFIG_DIR);

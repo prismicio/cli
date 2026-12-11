@@ -40,6 +40,14 @@ import {
 } from "../lib/prismic/client";
 import { getUserEnvironments } from "../lib/prismic/environments";
 import {
+	clearPending,
+	type Pending,
+	readPending,
+	savePending,
+	undoMarker,
+	undoOnSignal,
+} from "../lib/publish-pending";
+import {
 	type Evidence,
 	type Proof,
 	proofDate,
@@ -80,7 +88,9 @@ const config = {
 		isn't production (\`--repo <environment domain>\`). On a production
 		repository with signs of a live site (preview URLs or webhooks that
 		aren't local), it runs only with \`--allow-live-site\`, which needs the
-		user's consent.
+		user's consent. It can take a few minutes: don't stop it halfway. If it
+		is stopped anyway, the next \`prismic check\` on the repository puts the
+		original content back.
 
 		A passed publish test is remembered for the repository and site URL (in
 		the CLI's config directory) for 30 days. Later checks count it while the
@@ -125,6 +135,10 @@ const config = {
 } satisfies CommandConfig;
 
 type Fetched = { status: number; headers: Headers; body: string; error?: string };
+
+/** Agent tools stop commands after a timeout; a publish test stopped halfway leaves its marker. */
+const TIMEOUT_HINT =
+	"It can take a few minutes, plus two rebuilds: give the command a timeout of at least 10 minutes, or run it in the background and wait for it, and don't stop it halfway.";
 
 async function get(url: URL | string, init: RequestInit = {}): Promise<Fetched> {
 	try {
@@ -309,6 +323,36 @@ export default createCommand(config, async ({ positionals, values }) => {
 	let documents: ContentDocument[] = [];
 	let contentApiError: string | undefined;
 	const cdn = `https://${repo}.cdn.${host}/api/v2`;
+
+	// A publish test or draft check that was killed before it put the original content back.
+	for (const pending of await readPending(repo).catch(() => [] as Pending[])) {
+		const undone = await undoMarker(pending, api).catch(() => "error" as const);
+		if (undone === "error") {
+			caching.results.push(
+				warn(
+					`An interrupted check left the marker ${pending.marker} in document ${pending.id}, and the check couldn't put the original back`,
+					"run `prismic check` again, or restore the document's earlier version from its history in the Page Builder.",
+				),
+			);
+			continue;
+		}
+		await clearPending(pending.marker).catch(() => undefined);
+		if (undone === "republished") {
+			await waitForPublished(cdn, pending.id, (body) => !body.includes(pending.marker));
+			caching.results.push(
+				warn(
+					`An interrupted publish test left the marker ${pending.marker} published in document ${pending.id}; the check published the original content back`,
+					`rebuild the site or call its webhook route so it shows the original, then run \`prismic check\` again. ${TIMEOUT_HINT}`,
+				),
+			);
+		} else if (undone === "discarded")
+			caching.results.push(
+				warn(
+					`An interrupted check left a draft with the marker ${pending.marker} in document ${pending.id}; the check discarded it`,
+					`nothing to fix on the site. ${TIMEOUT_HINT}`,
+				),
+			);
+	}
 	try {
 		const root = await get(cdn, { headers: { Accept: "application/json" } });
 		if (root.status !== 200) throw new Error(`${cdn}: ${describe(root)}`);
@@ -721,8 +765,7 @@ export default createCommand(config, async ({ positionals, values }) => {
 		builtFile || webhookPaths.size === 0
 			? " (static output; with cached server rendering, use `--webhook <path of your webhook route>` instead)"
 			: "";
-	const what =
-		"It publishes a marker change to one document, checks that the page changes only after the rebuild or webhook call, then publishes the original back.";
+	const what = `It publishes a marker change to one document, checks that the page changes only after the rebuild or webhook call, then publishes the original back. ${TIMEOUT_HINT}`;
 	const environmentList = otherEnvironments.map((e) => `\`${e.domain}\` (${e.kind})`).join(", ");
 	const nextStep = proven
 		? undefined
@@ -816,6 +859,15 @@ async function checkDraft(args: {
 			),
 		];
 	const { published, data, marker, tags } = copy;
+	const pending: Pending = {
+		repo: api.repo,
+		id: document.id,
+		original: published,
+		marker,
+		date: new Date().toISOString(),
+	};
+	await savePending(pending).catch(() => undefined);
+	const stopGuard = undoOnSignal(pending, api);
 
 	// A preview token for a draft with the marker, as the Page Builder's preview button makes one.
 	// The draft is discarded at the end, so the document keeps only an archived version.
@@ -840,7 +892,12 @@ async function checkDraft(args: {
 		}
 		return await previewResults({ site, previewPath, page, document, token, marker });
 	} finally {
-		await setDocumentDraftStatus(document.id, "archived", api).catch(() => undefined);
+		const archived = await setDocumentDraftStatus(document.id, "archived", api).then(
+			() => true,
+			() => false,
+		);
+		if (archived) await clearPending(marker).catch(() => undefined);
+		stopGuard();
 	}
 }
 
@@ -983,6 +1040,15 @@ async function checkPublish(args: {
 	const { published, original, data, marker, tags } = copy;
 	const path = page.url.pathname;
 	const results: CheckResult[] = [];
+	const pending: Pending = {
+		repo: api.repo,
+		id: document.id,
+		original: published,
+		marker,
+		date: new Date().toISOString(),
+	};
+	await savePending(pending).catch(() => undefined);
+	const stopGuard = undoOnSignal(pending, api);
 	try {
 		await publish(document, published, data, tags, api);
 		if (!(await waitForPublished(cdn, document.id, (body) => body.includes(marker))))
@@ -1032,8 +1098,12 @@ async function checkPublish(args: {
 		const current = (await getCoreDocument(document.id, api)).versions.find(
 			(version) => version.status === "published",
 		)?.version_id;
+		let restored = true;
 		if (current && current !== published) {
-			await publish(document, current, original, tags, api).catch(() => undefined);
+			restored = await publish(document, current, original, tags, api).then(
+				() => true,
+				() => false,
+			);
 			await waitForPublished(cdn, document.id, (body) => !body.includes(marker));
 			const problem = await refresh();
 			if (!(await waitForPage(page.url, marker, false, problem ? 1 : 30)))
@@ -1044,6 +1114,8 @@ async function checkPublish(args: {
 					),
 				);
 		}
+		if (restored) await clearPending(marker).catch(() => undefined);
+		stopGuard();
 	}
 	return results;
 }

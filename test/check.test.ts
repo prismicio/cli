@@ -166,6 +166,41 @@ async function rememberProof(
 	);
 }
 
+it("puts back the content of a publish test that was stopped halfway", async ({
+	expect,
+	prismic,
+	home,
+	repo,
+}) => {
+	const { server, url } = await serve((_request, response) => {
+		response.writeHead(200, { "Content-Type": "text/html", "X-Cache": "HIT" }).end("<h1>Home</h1>");
+	});
+	try {
+		const pending = (repo: string, marker: string) => ({
+			repo,
+			id: "nonexistent-document",
+			original: "nonexistent-version",
+			marker,
+			date: new Date().toISOString(),
+		});
+		await mkdir(new URL(".config/prismic/", home), { recursive: true });
+		await writeFile(
+			new URL(".config/prismic/publish-test-pending.json", home),
+			JSON.stringify([
+				pending(repo, "PRISMICCHECKTHIS"),
+				pending("other-repo", "PRISMICCHECKOTHER"),
+			]),
+		);
+		const { stdout } = await prismic("check", [url, "--skip-draft"]);
+		expect(stdout).toContain(
+			"- WARN: An interrupted check left the marker PRISMICCHECKTHIS in document nonexistent-document, and the check couldn't put the original back",
+		);
+		expect(stdout).not.toContain("PRISMICCHECKOTHER");
+	} finally {
+		server.close();
+	}
+});
+
 describe("with an isolated repository, for publish tests", () => {
 	it.scoped({ isolateRepo: true });
 
