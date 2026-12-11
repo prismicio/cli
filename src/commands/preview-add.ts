@@ -1,7 +1,6 @@
-import { getActiveRepositoryName, getAdapter, NoSupportedFrameworkError } from "../adapters";
+import { getActiveRepositoryName } from "../adapters";
 import { getHost, getToken, onUnauthorized } from "../auth";
 import { CommandError, createCommand, type CommandConfig } from "../lib/command";
-import { MissingPackageJson } from "../lib/packageJson";
 import { addPreview } from "../lib/prismic/client";
 
 const config = {
@@ -51,16 +50,4 @@ export default createCommand(config, async ({ positionals, values }) => {
 
 	console.info(`Preview added: ${previewUrl}`);
 	console.info("Run `prismic preview set-simulator <url>` to set the slice simulator URL.");
-
-	// A preview URL is useless until setup is finished, for example until the website renders the preview component.
-	try {
-		const adapter = await getAdapter();
-		const setupInstructions = await adapter.getSetupInstructions();
-		if (setupInstructions) console.info(`\n${setupInstructions}`);
-	} catch (error) {
-		// The command works without a local project.
-		if (!(error instanceof NoSupportedFrameworkError || error instanceof MissingPackageJson)) {
-			throw error;
-		}
-	}
 });

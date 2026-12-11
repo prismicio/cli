@@ -1,5 +1,6 @@
 import { getAdapter } from "../adapters";
 import { getHost, getToken, onUnauthorized } from "../auth";
+import { addInstruction } from "../instructions";
 import { createCommand, type CommandConfig } from "../lib/command";
 import { getUserEnvironments, InvalidEnvironmentError } from "../lib/prismic/environments";
 import { getRepositoryName } from "../project";
@@ -22,16 +23,10 @@ export default createCommand(config, async ({ positionals }) => {
 	const validEnvironment = environments.some((env) => env.domain === environment);
 	if (!validEnvironment) throw new InvalidEnvironmentError(environment, environments, repo);
 
-	const adapter = await getAdapter();
-
-	if (environment === repo) {
-		await adapter.unsetEnvironment();
-		console.info(`Reset to the production environment "${repo}".`);
-	} else {
-		await adapter.setEnvironment(environment);
-		console.info(`Set the active environment to "${environment}".`);
-	}
-
-	const setupInstructions = await adapter.getSetupInstructions();
-	if (setupInstructions) console.info(`\n${setupInstructions}`);
+	const { environmentEnvVarName } = await getAdapter();
+	const change =
+		environment === repo
+			? `Remove the \`${environmentEnvVarName}\` environment variable so the website uses the production environment "${repo}".`
+			: `Set the \`${environmentEnvVarName}\` environment variable to \`${environment}\` in the website's local environment file (reference: \`.env.local\`). Use the framework's prefix for variables the browser reads, such as \`NEXT_PUBLIC_${environmentEnvVarName}\`. The Prismic client module must read it as the repository name; the CLI reads it from \`.env.local\` or \`.env\`.`;
+	addInstruction("environment", `## Select the environment\n\n${change}`);
 });

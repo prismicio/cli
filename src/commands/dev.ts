@@ -9,6 +9,7 @@ import { getHost, getToken, onUnauthorized } from "../auth";
 import { CONFIG_DIR } from "../config";
 import { env } from "../env";
 import { getErrorMessage } from "../error";
+import { printInstructions } from "../instructions";
 import { openBrowser } from "../lib/browser";
 import { createCommand, type CommandConfig, CommandError, exclusiveOptions } from "../lib/command";
 import { readJsonFile, watchFiles, writeFileRecursive } from "../lib/file";
@@ -322,6 +323,7 @@ async function syncModels(
 	}
 	const pulled = changes.pull.filter((id) => id in remoteFingerprints);
 	if (pulled.length > 0) onPull(pulled);
+	printInstructions();
 
 	const toPush = push ? changes.push : [];
 	await writeRemoteModels(diffModels(pick(local, toPush), pick(remote, toPush)), release);

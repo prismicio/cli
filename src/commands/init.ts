@@ -1,18 +1,9 @@
-import { rm } from "node:fs/promises";
-
 import { type Adapter, FRAMEWORKS, getAdapter, NoSupportedFrameworkError } from "../adapters";
 import { getHost, getToken, reauthenticate } from "../auth";
 import { DEFAULT_PRISMIC_HOST, env } from "../env";
+import { addInstruction } from "../instructions";
 import { CommandError, createCommand, exclusiveOptions, type CommandConfig } from "../lib/command";
-import {
-	getInstallCommand,
-	getMajorDependencyUpdates,
-	installDependencies,
-	MissingPackageJson,
-	readPackageJson,
-	removeDependencies,
-	updatePackageJsonName,
-} from "../lib/packageJson";
+import { MissingPackageJson, readPackageJson } from "../lib/packageJson";
 import {
 	addPreview,
 	deletePreview,
@@ -32,7 +23,6 @@ import {
 	type Config,
 	createConfig,
 	deleteLegacySliceMachineConfig,
-	findProjectRoot,
 	InvalidLegacySliceMachineConfigError,
 	MissingPrismicConfigError,
 	readConfig,
@@ -46,8 +36,9 @@ const config = {
 	name: "prismic init",
 	description: `
 		Initialize a new Prismic project by creating a repository and
-		prismic.config.json file. Detects the project framework, installs
-		dependencies, and pulls models from Prismic. The CLI generates a random
+		prismic.config.json file, and pulls models from Prismic into .prismic/.
+		It does not write application code or install packages: it prints what
+		to write and install, with reference code. The CLI generates a random
 		domain for the new repository. The domain cannot be chosen or changed.
 
 		Use --repo to connect to an existing repository instead. If a
@@ -94,7 +85,7 @@ const config = {
 		},
 		"no-setup": {
 			type: "boolean",
-			description: "Skip framework scaffolding (dependencies and framework files)",
+			description: "Skip the integration instructions",
 		},
 	},
 } satisfies CommandConfig;
@@ -114,7 +105,7 @@ export default createCommand(config, async ({ values }) => {
 			This project is already set up for Prismic (repository: ${existingConfig.repositoryName}).
 
 			Do one of the following:
-			  - Run \`prismic gen setup\` to add missing framework files and install dependencies.
+			  - Run \`prismic gen setup\` to print what the website needs to integrate Prismic.
 			  - Run \`prismic init --repo <domain>\` to connect the project to a different repository.
 		`);
 	}
@@ -245,33 +236,12 @@ export default createCommand(config, async ({ values }) => {
 			...peerDependencies,
 		}).filter((name) => name === "slice-machine-ui" || name.startsWith("@slicemachine/adapter-"));
 		if (sliceMachinePackages.length > 0) {
-			await removeDependencies(sliceMachinePackages);
-		}
-		console.info("Migrated slicemachine.config.json to prismic.config.json");
-	}
-
-	// Install dependencies and create framework files
-	const packageJson = await readPackageJson();
-	await adapter.initProject({ setup: !noSetup && !existingConfig });
-	for (const { name, from, to } of getMajorDependencyUpdates(
-		packageJson,
-		await readPackageJson(),
-	)) {
-		console.info(
-			`Updated ${name} from ${from} to ${to}. Check your code for breaking changes in the new version.`,
-		);
-	}
-
-	// Run package manager install
-	if (!noSetup) {
-		try {
-			console.info("Installing dependencies...");
-			await installDependencies();
-		} catch {
-			console.warn(
-				`Could not install dependencies. Run \`${await getInstallCommand()}\` to finish.\nThe rest of the setup is done, so you don't need to run \`prismic init\` again.`,
+			addInstruction(
+				"slice-machine",
+				`## Remove Slice Machine\n\nUninstall ${sliceMachinePackages.map((name) => `\`${name}\``).join(", ")} and remove the \`slicemachine\` script from package.json. The models now live in \`.prismic/\`, so the old \`model.json\` and \`index.json\` model files can be deleted.`,
 			);
 		}
+		console.info("Migrated slicemachine.config.json to prismic.config.json");
 	}
 
 	// Sync models from remote and generate types
@@ -287,7 +257,6 @@ export default createCommand(config, async ({ values }) => {
 				`Repository "${repo}" has no starter models. Use a repository created from the starter in the Prismic dashboard.`,
 			);
 		}
-		await cleanupStarterProject(connectedRepository.starter);
 	}
 
 	const hasStarterModelChanges =
@@ -298,7 +267,7 @@ export default createCommand(config, async ({ values }) => {
 		for (const notice of await adapter.writeModels(diff)) console.info(notice);
 	}
 
-	await adapter.generateTypes();
+	if (remote.customTypes.length + remote.slices.length > 0) await adapter.generateTypes();
 	await completeOnboardingSteps(["connectPrismic"], { repo, getToken, host }).catch(() => {});
 
 	if (getLegacySlices(remote.customTypes).length > 0) {
@@ -338,9 +307,7 @@ export default createCommand(config, async ({ values }) => {
 		console.info("Run `prismic pull` to pull models from Prismic.");
 	}
 
-	// Printed last so it is the step the reader is left with.
-	const setupInstructions = await adapter.getSetupInstructions();
-	if (setupInstructions) console.info(`\n${setupInstructions}`);
+	if (!noSetup && !existingConfig) adapter.addSetupInstructions();
 });
 
 async function isStarterPackage(starter: NonNullable<Repository["starter"]>): Promise<boolean> {
@@ -386,16 +353,9 @@ async function completeStarterHandoff(
 	await completeOnboardingSteps(["instantStart_continueBuildingLocally"], config).catch(() => {});
 
 	if (await isStarterPackage(starter)) {
-		await updatePackageJsonName(config.repo);
+		addInstruction(
+			"starter",
+			`## Finish the starter handoff\n\nThis project came from a Prismic starter. Delete its \`.deployment/\` and \`documents/\` folders, set \`name\` in package.json to \`${config.repo}\`, and delete the starter's old model files (\`customtypes/*/index.json\`, \`slices/*/model.json\`); the models now live in \`.prismic/\`. The starter already has its slice components and pages: for the slice and page sections in this output, check the existing code and only fill gaps.`,
+		);
 	}
-}
-
-async function cleanupStarterProject(starter: NonNullable<Repository["starter"]>): Promise<void> {
-	if (!(await isStarterPackage(starter))) return;
-
-	const projectRoot = await findProjectRoot();
-	await Promise.all([
-		rm(new URL(".deployment", projectRoot), { recursive: true, force: true }),
-		rm(new URL("documents", projectRoot), { recursive: true, force: true }),
-	]);
 }

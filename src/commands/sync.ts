@@ -4,6 +4,7 @@ import { getAdapter } from "../adapters";
 import { getHost, getToken, onUnauthorized } from "../auth";
 import { env } from "../env";
 import { getErrorMessage } from "../error";
+import { printInstructions } from "../instructions";
 import { createCommand, type CommandConfig, CommandError } from "../lib/command";
 import { hasChanges } from "../lib/diff";
 import { diffModels, getRemoteModels, type Models } from "../lib/prismic/models";
@@ -101,6 +102,7 @@ export default createCommand(config, async ({ values }) => {
 					const timestamp = new Date().toLocaleTimeString();
 					console.info(`[${timestamp}] Changes detected in ${changed.join(" and ")}`);
 				}
+				printInstructions();
 			}
 
 			consecutiveErrors = 0;

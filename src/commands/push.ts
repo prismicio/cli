@@ -1,5 +1,4 @@
 import type { DynamicCustomTypeModel } from "@prismicio/types-internal";
-import { pascalCase } from "change-case";
 import * as z from "zod/mini";
 
 import { getAdapter } from "../adapters";
@@ -76,9 +75,9 @@ export default createCommand(config, async ({ values }) => {
 		const dirtyFiles = dirtyPaths
 			.filter(
 				(path) =>
-					(path.pathname.endsWith("/model.json") &&
+					(path.pathname.endsWith(".json") &&
 						sliceLibraries.some((lib) => isDescendant(lib, path))) ||
-					(path.pathname.endsWith("/index.json") &&
+					(path.pathname.endsWith(".json") &&
 						customTypeLibraries.some((lib) => isDescendant(lib, path))),
 			)
 			.map((path) => relativePathname(projectRoot, path));
@@ -108,10 +107,10 @@ export default createCommand(config, async ({ values }) => {
 		const sliceLibrary = appendTrailingSlash(sliceLibraries[0]);
 		const deletedFiles = [
 			...diff.customTypes.delete.map((m) =>
-				relativePathname(projectRoot, new URL(`${m.id}/index.json`, customTypeLibrary)),
+				relativePathname(projectRoot, new URL(`${m.id}.json`, customTypeLibrary)),
 			),
 			...diff.slices.delete.map((m) =>
-				relativePathname(projectRoot, new URL(`${pascalCase(m.name)}/model.json`, sliceLibrary)),
+				relativePathname(projectRoot, new URL(`${m.id}.json`, sliceLibrary)),
 			),
 		];
 		if (deletedFiles.length > 0) {

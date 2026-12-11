@@ -1,25 +1,16 @@
-import { readFile, rm } from "node:fs/promises";
-import { relative, sep } from "node:path";
-import { fileURLToPath, pathToFileURL } from "node:url";
+import { rm } from "node:fs/promises";
+import { relative } from "node:path";
+import { pathToFileURL } from "node:url";
 
 import type { DynamicCustomTypeModel, SharedSliceModel } from "@prismicio/types-internal";
-import { pascalCase } from "change-case";
 import { generateTypes } from "prismic-ts-codegen";
 import { glob } from "tinyglobby";
 
-import { getHost, getToken } from "../auth";
+import { addInstruction } from "../instructions";
 import { CommandError } from "../lib/command";
-import {
-	exists,
-	readEnvFile,
-	readJsonFile,
-	setEnvFileVar,
-	unsetEnvFileVar,
-	writeFileRecursive,
-} from "../lib/file";
+import { exists, readEnvFile, readJsonFile, writeFileRecursive } from "../lib/file";
 import { stringify } from "../lib/json";
-import { getInstalledMajor, readPackageJson } from "../lib/packageJson";
-import { addPreview, getPreviews, getSimulatorUrl, setSimulatorUrl } from "../lib/prismic/client";
+import { readPackageJson } from "../lib/packageJson";
 import {
 	canonicalizeCustomType,
 	canonicalizeSlice,
@@ -27,44 +18,45 @@ import {
 	type Models,
 	type ModelsDiff,
 } from "../lib/prismic/models";
-import { appendTrailingSlash, relativePathname } from "../lib/url";
+import { relativePathname } from "../lib/url";
 import {
 	addRoute,
 	buildRoutePath,
-	checkIsTypeScriptProject,
 	findPageRoute,
 	findProjectRoot,
-	getLibraries,
 	getRepositoryName,
 	readConfig,
 	removeRoute,
 } from "../project";
+import {
+	pageReference,
+	setupReference,
+	sliceCreatedReference,
+	sliceDeletedReference,
+	sliceUpdatedReference,
+	typeDeletedReference,
+	typesReference,
+	typeUpdatedReference,
+} from "./reference";
 
-type ModelMeta<T> = { model: T; modelPath: URL; directory: URL; library: URL };
-export type PageFile = { path: URL; contents: string };
+type ModelMeta<T> = { model: T; modelPath: URL; library: URL };
 
 export const FRAMEWORKS = ["next", "nuxt", "sveltekit"];
 
 export async function getAdapter(): Promise<Adapter> {
-	const { dependencies, devDependencies, peerDependencies } = await readPackageJson();
-	const allDependencies = { ...dependencies, ...devDependencies, ...peerDependencies };
-	if ("next" in allDependencies) {
-		const { NextJsAdapter } = await import("./nextjs");
-		return new NextJsAdapter();
-	}
-	if ("nuxt" in allDependencies) {
-		const { NuxtAdapter } = await import("./nuxt");
-		return new NuxtAdapter();
-	}
-	if ("@sveltejs/kit" in allDependencies) {
-		if ((await getInstalledMajor("@sveltejs/kit")) < 3) {
-			const { SvelteKit2Adapter } = await import("./sveltekit2");
-			return new SvelteKit2Adapter();
-		}
-		const { SvelteKitAdapter } = await import("./sveltekit");
-		return new SvelteKitAdapter();
-	}
-	throw new NoSupportedFrameworkError();
+	return new Adapter(await detectFramework());
+}
+
+// The repository records a framework so the Page Builder can show matching
+// snippets. It does not change what the CLI does.
+async function detectFramework(): Promise<string> {
+	try {
+		const { dependencies, devDependencies, peerDependencies } = await readPackageJson();
+		const allDependencies = { ...dependencies, ...devDependencies, ...peerDependencies };
+		if ("nuxt" in allDependencies) return "nuxt";
+		if ("@sveltejs/kit" in allDependencies) return "sveltekit";
+	} catch {}
+	return "next";
 }
 
 export class NoSupportedFrameworkError extends Error {
@@ -96,14 +88,13 @@ export class CustomTypeNotFoundError extends Error {
 async function assertModelMissing(
 	kind: string,
 	id: string,
-	directory: URL,
+	path: URL,
 	models: ModelMeta<{ id: string }>[],
 ): Promise<void> {
-	const existing = models.find((m) => m.model.id === id || m.directory.href === directory.href);
-	if (!existing && !(await exists(directory))) return;
-	const path = relativePathname(await findProjectRoot(), existing?.directory ?? directory);
-	const suffix = existing ? ` (id: ${existing.model.id})` : "";
-	throw new ModelExistsError(`A ${kind} already exists at ${path}${sep}${suffix}.`);
+	if (!models.some((m) => m.model.id === id) && !(await exists(path))) return;
+	throw new ModelExistsError(
+		`A ${kind} already exists at ${relativePathname(await findProjectRoot(), path)} (id: ${id}).`,
+	);
 }
 
 export async function getActiveRepositoryName(): Promise<string> {
@@ -111,34 +102,16 @@ export async function getActiveRepositoryName(): Promise<string> {
 	return (await adapter.getEnvironment()) ?? (await getRepositoryName());
 }
 
-export async function checkSourceContains(text: string): Promise<boolean> {
-	const paths = await glob("**/*.{js,jsx,mjs,ts,tsx,mts,svelte}", {
-		// A URL cwd silently disables `ignore`, so node_modules must be a path.
-		cwd: fileURLToPath(await findProjectRoot()),
-		absolute: true,
-		ignore: "**/{node_modules,build,dist,out}/**",
-	});
-	for (const path of paths) {
-		try {
-			if ((await readFile(path, "utf8")).includes(text)) return true;
-		} catch {}
-	}
-	return false;
-}
+export class Adapter {
+	constructor(readonly id: string) {}
 
-export async function writeFileIfMissing(path: URL, contents: string): Promise<void> {
-	if (await exists(path)) return;
-	await writeFileRecursive(path, contents);
-}
+	readonly environmentEnvVarName = "PRISMIC_ENVIRONMENT";
 
-export async function getJsFileExtension(): Promise<string> {
-	return (await checkIsTypeScriptProject()) ? "ts" : "js";
-}
-
-export abstract class Adapter {
-	abstract readonly id: string;
-	abstract readonly environmentEnvVarName: string;
-	abstract readonly localPreviewConfig: { name: string; websiteURL: string; resolverPath: string };
+	readonly localPreviewConfig = {
+		name: "Development",
+		websiteURL: "http://localhost:3000",
+		resolverPath: "/api/preview",
+	};
 
 	get localPreviewUrl(): string {
 		return new URL(this.localPreviewConfig.resolverPath, this.localPreviewConfig.websiteURL).href;
@@ -148,38 +121,16 @@ export abstract class Adapter {
 		return new URL("slice-simulator", this.localPreviewConfig.websiteURL).href;
 	}
 
-	abstract setupProject(): Promise<void>;
-	// Steps the CLI cannot do for the developer, such as adding the preview component.
-	abstract getSetupInstructions(): Promise<string | undefined>;
-	abstract createSliceIndexFile(library: URL): Promise<void>;
-	protected abstract getDefaultSliceLibrary(): Promise<URL>;
-	protected abstract createSliceComponent(model: SharedSliceModel, directory: URL): Promise<void>;
-	protected abstract getPageFiles(
-		model: DynamicCustomTypeModel,
-		routePath: string,
-	): Promise<PageFile[]>;
-
-	async initProject({ setup }: { setup: boolean }): Promise<void> {
-		for (const library of await this.getSliceLibraries()) {
-			await this.createSliceIndexFile(library);
-		}
-		if (setup) await this.setupProject();
-
-		const config = { repo: await getRepositoryName(), getToken, host: await getHost() };
-		if (!(await getSimulatorUrl(config)).simulator_url) {
-			await setSimulatorUrl(this.localSimulatorUrl, config);
-		}
-		if ((await getPreviews(config)).results.length === 0) {
-			await addPreview(this.localPreviewConfig, config);
-		}
+	addSetupInstructions(): void {
+		addInstruction("setup", setupReference());
 	}
 
 	async getSliceLibraries(): Promise<URL[]> {
-		return (await getLibraries()) ?? [await this.getDefaultSliceLibrary()];
+		return [new URL(".prismic/slices/", await findProjectRoot())];
 	}
 
 	async getSlices(): Promise<ModelMeta<SharedSliceModel>[]> {
-		return readModels(await this.getSliceLibraries(), "*/model.json");
+		return readModels(await this.getSliceLibraries());
 	}
 
 	async getSlice(id: string): Promise<ModelMeta<SharedSliceModel>> {
@@ -199,33 +150,31 @@ export abstract class Adapter {
 
 	async createSlice(model: SharedSliceModel): Promise<void> {
 		const [library] = await this.getSliceLibraries();
-		const directory = appendTrailingSlash(
-			new URL(pascalCase(model.name), appendTrailingSlash(library)),
-		);
-		await assertModelMissing("slice", model.id, directory, await this.getSlices());
-		await writeFileRecursive(new URL("model.json", directory), stringify(canonicalizeSlice(model)));
-		await this.createSliceIndexFile(library);
-		await this.createSliceComponent(model, directory);
+		const path = new URL(`${model.id}.json`, library);
+		await assertModelMissing("slice", model.id, path, await this.getSlices());
+		await writeFileRecursive(path, stringify(canonicalizeSlice(model)));
+		addInstruction(`slice:${model.id}`, sliceCreatedReference(model));
 	}
 
 	async updateSlice(model: SharedSliceModel): Promise<void> {
 		const slice = await this.getSlice(model.id);
 		await writeFileRecursive(slice.modelPath, stringify(canonicalizeSlice(model)));
-		await this.createSliceIndexFile(slice.library);
+		const reference = sliceUpdatedReference(slice.model, model);
+		if (reference) addInstruction(`slice-update:${model.id}`, reference);
 	}
 
 	async deleteSlice(id: string): Promise<void> {
 		const slice = await this.getSlice(id);
-		await rm(slice.directory, { recursive: true });
-		await this.createSliceIndexFile(slice.library);
+		await rm(slice.modelPath);
+		addInstruction(`slice:${id}`, sliceDeletedReference(slice.model));
 	}
 
 	async getCustomTypeLibraries(): Promise<URL[]> {
-		return [new URL("customtypes/", await findProjectRoot())];
+		return [new URL(".prismic/types/", await findProjectRoot())];
 	}
 
 	async getCustomTypes(): Promise<ModelMeta<DynamicCustomTypeModel>[]> {
-		return readModels(await this.getCustomTypeLibraries(), "*/index.json");
+		return readModels(await this.getCustomTypeLibraries());
 	}
 
 	async getCustomType(id: string): Promise<ModelMeta<DynamicCustomTypeModel>> {
@@ -234,39 +183,25 @@ export abstract class Adapter {
 		return customType;
 	}
 
-	// Returns a notice for each page file skipped because it already exists.
 	async createCustomType(model: DynamicCustomTypeModel): Promise<string[]> {
 		const [library] = await this.getCustomTypeLibraries();
-		const directory = appendTrailingSlash(new URL(model.id, appendTrailingSlash(library)));
-		await assertModelMissing("type", model.id, directory, await this.getCustomTypes());
-		await writeFileRecursive(
-			new URL("index.json", directory),
-			stringify(canonicalizeCustomType(model)),
-		);
+		const path = new URL(`${model.id}.json`, library);
+		await assertModelMissing("type", model.id, path, await this.getCustomTypes());
+		await writeFileRecursive(path, stringify(canonicalizeCustomType(model)));
 		if (model.format !== "page") return [];
 		await addRoute(model);
-		const projectRoot = await findProjectRoot();
-		return (await this.writePageFiles(model)).map(
-			({ path }) =>
-				`Skipped ${relativePathname(projectRoot, path)} (already exists). Run \`prismic gen page ${model.id}\` to get the code.`,
-		);
+		await this.addPageInstructions(model);
+		return [];
 	}
 
-	// Returns the files skipped because they already exist.
-	async writePageFiles(model: DynamicCustomTypeModel): Promise<PageFile[]> {
+	async addPageInstructions(model: DynamicCustomTypeModel): Promise<string | undefined> {
 		const { routes = [] } = await readConfig();
 		const route = findPageRoute(routes, model.id)?.path ?? buildRoutePath(model);
-		const routePath = route
-			.split("/")
-			.filter(Boolean)
-			.map((segment) => (segment.startsWith(":") ? `[${segment.slice(1)}]` : segment))
-			.join("/");
-		const skipped: PageFile[] = [];
-		for (const file of await this.getPageFiles(model, routePath)) {
-			if (await exists(file.path)) skipped.push(file);
-			else await writeFileRecursive(file.path, file.contents);
+		const unused = !findPageRoute(routes, model.id) && routes.find((r) => r.type === model.id);
+		addInstruction(`type:${model.id}`, pageReference(model, route));
+		if (unused) {
+			return `The route ${unused.path} has optional or repeated params, so the reference uses the default path ${route}. Move it to match the route.`;
 		}
-		return skipped;
 	}
 
 	async updateCustomType(model: DynamicCustomTypeModel): Promise<void> {
@@ -274,12 +209,15 @@ export abstract class Adapter {
 		await writeFileRecursive(customType.modelPath, stringify(canonicalizeCustomType(model)));
 		if (model.format === "page") await addRoute(model);
 		else if (customType.model.format === "page") await removeRoute(model.id);
+		const reference = typeUpdatedReference(customType.model, model);
+		if (reference) addInstruction(`type-update:${model.id}`, reference);
 	}
 
 	async deleteCustomType(id: string): Promise<void> {
 		const customType = await this.getCustomType(id);
-		await rm(customType.directory, { recursive: true });
+		await rm(customType.modelPath);
 		await removeRoute(id);
+		addInstruction(`type:${id}`, typeDeletedReference(customType.model));
 	}
 
 	async getModels(): Promise<Models> {
@@ -303,9 +241,8 @@ export abstract class Adapter {
 		return notices;
 	}
 
-	async generateTypes(): Promise<URL> {
-		const output = new URL("prismicio-types.d.ts", await findProjectRoot());
-		const types = generateTypes({
+	async getTypes(): Promise<string> {
+		return generateTypes({
 			customTypeModels: (await this.getCustomTypes()).map(({ model }) => ({
 				...model,
 				label: model.label ?? null,
@@ -318,36 +255,31 @@ export abstract class Adapter {
 			cache: true,
 			typesProvider: "@prismicio/client",
 		});
-		await writeFileRecursive(output, types);
-		return output;
+	}
+
+	// Called after every model change. Queues the types update for the agent.
+	async generateTypes(): Promise<void> {
+		const mode = process.env.PRISMIC_EXPERIMENT_TYPES ?? "inline";
+		addInstruction("types", typesReference(mode === "command" ? "" : await this.getTypes(), mode));
 	}
 
 	async getEnvironment(): Promise<string | undefined> {
-		const envLocalPath = await getEnvLocalPath();
-		if (!(await exists(envLocalPath))) return undefined;
-		return (await readEnvFile(envLocalPath))[this.environmentEnvVarName] || undefined;
-	}
-
-	async setEnvironment(environment: string): Promise<void> {
-		await setEnvFileVar(await getEnvLocalPath(), this.environmentEnvVarName, environment);
-	}
-
-	async unsetEnvironment(): Promise<void> {
-		await unsetEnvFileVar(await getEnvLocalPath(), this.environmentEnvVarName);
+		const root = await findProjectRoot();
+		for (const file of [".env.local", ".env"]) {
+			const path = new URL(file, root);
+			if (!(await exists(path))) continue;
+			const vars = await readEnvFile(path);
+			const key = Object.keys(vars).find((name) => name.endsWith(this.environmentEnvVarName));
+			if (key && vars[key]) return vars[key];
+		}
+		return undefined;
 	}
 }
 
-async function getEnvLocalPath(): Promise<URL> {
-	return new URL(".env.local", await findProjectRoot());
-}
-
-async function readModels<T extends { id: string }>(
-	libraries: URL[],
-	pattern: string,
-): Promise<ModelMeta<T>[]> {
+async function readModels<T extends { id: string }>(libraries: URL[]): Promise<ModelMeta<T>[]> {
 	const models: ModelMeta<T>[] = [];
 	for (const library of libraries) {
-		const paths = await glob(pattern, { absolute: true, cwd: library });
+		const paths = await glob("*.json", { absolute: true, cwd: library });
 		const libraryModels = await Promise.all(
 			paths.map(async (path) => {
 				const modelPath = pathToFileURL(path);
@@ -360,7 +292,7 @@ async function readModels<T extends { id: string }>(
 						`${relative(process.cwd(), path)}: This file is not a valid model.`,
 					);
 				}
-				return { library, directory: new URL(".", modelPath), modelPath, model };
+				return { library, modelPath, model };
 			}),
 		);
 		models.push(...libraryModels);

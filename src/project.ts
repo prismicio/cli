@@ -4,7 +4,7 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 import type { DynamicCustomTypeModel } from "@prismicio/types-internal";
 import * as z from "zod/mini";
 
-import { exists, findUpward, readJsonFile } from "./lib/file";
+import { findUpward, readJsonFile } from "./lib/file";
 import { stringify } from "./lib/json";
 import { findPackageJson, MissingPackageJson } from "./lib/packageJson";
 import { appendTrailingSlash } from "./lib/url";
@@ -190,20 +190,4 @@ export async function getRepositoryName(): Promise<string> {
 		}
 		throw error;
 	}
-}
-
-export async function getLibraries(): Promise<URL[] | undefined> {
-	const config = await readConfig();
-	const rawLibraries = config.libraries;
-	if (!rawLibraries || rawLibraries.length < 1) return;
-	const projectRoot = await findProjectRoot();
-	const libraries = rawLibraries.map((library) =>
-		appendTrailingSlash(new URL(library.replace(/^\//, ""), projectRoot)),
-	);
-	return libraries;
-}
-
-export async function checkIsTypeScriptProject(): Promise<boolean> {
-	const projectRoot = await findProjectRoot();
-	return exists(new URL("tsconfig.json", projectRoot));
 }

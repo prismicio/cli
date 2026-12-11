@@ -74,9 +74,9 @@ export default createCommand(config, async ({ values }) => {
 		dirtyModelFiles = dirtyPaths
 			.filter(
 				(path) =>
-					(path.pathname.endsWith("/model.json") &&
+					(path.pathname.endsWith(".json") &&
 						sliceLibraries.some((lib) => isDescendant(lib, path))) ||
-					(path.pathname.endsWith("/index.json") &&
+					(path.pathname.endsWith(".json") &&
 						customTypeLibraries.some((lib) => isDescendant(lib, path))),
 			)
 			.map((path) => relativePathname(projectRoot, path));

@@ -23,6 +23,7 @@ import { UPDATE_NOTIFIER_STATE_PATH } from "./config";
 import { CredentialsError, readLoginSummary } from "./credentials";
 import { env } from "./env";
 import { getErrorMessage } from "./error";
+import { printInstructions } from "./instructions";
 import { detectAgent } from "./lib/ai";
 import { DeviceFlowError } from "./lib/auth0";
 import { CommandError } from "./lib/command";
@@ -227,6 +228,7 @@ async function main(): Promise<void> {
 	try {
 		if (isTracked) trackCommandStart(command);
 		await router();
+		printInstructions();
 		if (isTracked) trackCommandEnd();
 	} catch (error) {
 		process.exitCode = 1;

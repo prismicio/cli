@@ -6,8 +6,6 @@ import { camelCase, pascalCase, snakeCase } from "change-case";
 import { getAdapter } from "../adapters";
 import { CommandError, createCommand, type CommandConfig } from "../lib/command";
 import { getLegacySlices, type LegacySlice } from "../lib/prismic/models";
-import { relativePathname } from "../lib/url";
-import { findProjectRoot } from "../project";
 
 const config = {
 	name: "prismic slice upgrade-legacy",
@@ -138,14 +136,12 @@ export default createCommand(config, async ({ positionals, values }) => {
 	await adapter.updateCustomType(customType);
 	await adapter.generateTypes();
 
-	const { directory } = await adapter.getSlice(slice.id);
-	const componentPath = relativePathname(await findProjectRoot(), directory);
 	const remaining = legacySlices.length - 1;
 
 	console.info(summary);
 	console.info(`After \`prismic push\`: ${getContentChange(legacySlice, sliceId, variationId)}`);
 	console.info(
-		`Update the component in ${componentPath}, then deploy it with \`prismic push\`. Documents use the new shape after the next publish.`,
+		`Update the slice's component, then deploy it with \`prismic push\`. Documents use the new shape after the next publish.`,
 	);
 	if (remaining > 0) {
 		console.info(
