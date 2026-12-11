@@ -167,6 +167,7 @@ Requirements:
 - If the framework caches or statically builds pages, cache Prismic content for as long as possible and tag it with the documents it shows.
 - A server-rendered website with no data cache needs no webhook route. Otherwise, add a webhook route (reference: \`POST /api/revalidate\`) that Prismic calls when content is published. It invalidates the cache of the changed documents, so published changes appear without a rebuild.
 - Once the website is deployed, register the route: \`prismic webhook create https://<your-domain>/api/revalidate\`.
+- Marketing websites are usually best as static output. Previews and the slice simulator still need a small runtime, and a static website's webhook is a deploy hook that rebuilds it: \`prismic docs view integrate#static-websites\`.
 
 Reference (Next.js only: pages tag their data with \`cacheTagPrismicPages()\`; see the page references the CLI prints for page types):
 ${fence(
