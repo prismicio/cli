@@ -397,11 +397,12 @@ export default createCommand(config, async ({ positionals, values }) => {
 					cache.evidence,
 				),
 			);
-		else
+		// With --publish-test, the publish test below decides: headers can't show build-time data.
+		else if (!values["publish-test"])
 			caching.results.push(
-				warn(
+				fail(
 					"The page looks rendered on each request, with no cache in front of it",
-					`production must not fetch Prismic on every request: prerender pages at build time and rebuild on publish (the default), or keep them in a shared cache that a webhook purges. If the page renders content fetched at build time, or a cache that headers don't show serves it, prove it with \`--publish-test\` (add \`--rebuild "<build command>"\` for a build), or say so. See ${architecture}.`,
+					`production must not fetch Prismic on every request: prerender pages at build time and rebuild on publish (the default), or keep them in a shared cache that a webhook purges. If the page already renders content fetched at build time, or a cache that headers don't show serves it, prove it with \`--publish-test\` (add \`--rebuild "<build command>"\` for a build). See ${architecture}.`,
 					cache.evidence,
 				),
 			);
