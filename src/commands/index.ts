@@ -57,6 +57,9 @@ export default createCommandRouter({
 			A repository can hold multiple preview URLs but only one simulator URL,
 			which the Page Builder loads live slice previews from.
 			Run \`prismic docs view previews\` for details.
+			To set up the live preview in the Page Builder, or fix it when it can't
+			display the website or doesn't show edits, run
+			\`prismic docs view live-page-editing-beta\`.
 		`,
 		}),
 	},
