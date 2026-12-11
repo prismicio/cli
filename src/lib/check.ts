@@ -231,9 +231,11 @@ export function classifyCaching(headers: Headers, html: string): Caching {
 		};
 	return {
 		kind: "none",
-		evidence: cacheControl
-			? `cache-control: ${cacheControl}; a lifetime alone isn't a cache`
-			: "no cache headers",
+		evidence: !cacheControl
+			? "no cache headers"
+			: /max-age=[1-9]/i.test(cacheControl)
+				? `cache-control: ${cacheControl}; a lifetime alone isn't a cache`
+				: `cache-control: ${cacheControl}`,
 		devServer,
 	};
 }
