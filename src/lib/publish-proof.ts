@@ -18,6 +18,8 @@ export type Evidence = {
 	served: "stored" | "per-request" | "dev-server" | "unknown";
 	/** The active publish webhooks' URLs. */
 	webhooks: string[];
+	/** The page's caching headers: policies and which cache-status headers it sends. */
+	headers?: string;
 };
 
 export type Proof = { date: string; how: string; path: string; evidence: Evidence };
@@ -66,6 +68,10 @@ export function staleReason(
 			`how the page is served (then: ${proof.evidence.served}, now: ${evidence.served})`,
 		proof.evidence.webhooks.join(" ") !== evidence.webhooks.join(" ") &&
 			"the webhooks registered for publishes",
+		proof.evidence.headers !== undefined &&
+			evidence.headers !== undefined &&
+			proof.evidence.headers !== evidence.headers &&
+			`the page's caching headers (then: ${proof.evidence.headers}, now: ${evidence.headers})`,
 	].filter(Boolean);
 	if (evidence.served === "dev-server" || evidence.served === "unknown")
 		return "the check couldn't tell how the page is served";

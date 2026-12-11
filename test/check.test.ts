@@ -142,7 +142,7 @@ it("doesn't count a cache lifetime as a cache", async ({ expect, prismic }) => {
 		const { stdout, exitCode } = await prismic("check", [url, "--skip-draft"]);
 		expect(exitCode, stdout).toBe(1);
 		expect(stdout).toContain(
-			"- FAIL: The page looks rendered on each request, with no cache in front of it (cache-control: public, max-age=60, s-maxage=60; a lifetime alone isn't a cache)",
+			"- FAIL: The page is rendered on each request: it isn't an HTML file of the build output, and no cache says it served it (cache-control: public, max-age=60, s-maxage=60; a lifetime alone isn't a cache)",
 		);
 		expect(stdout).toContain("NOT DONE: ");
 	} finally {
@@ -155,7 +155,7 @@ async function rememberProof(
 	home: URL,
 	project: URL,
 	repo: string,
-	evidence: { routes: string; served: string; webhooks: string[] },
+	evidence: { routes: string; served: string; webhooks: string[]; headers?: string },
 	date = new Date().toISOString(),
 ): Promise<void> {
 	const proof = { date, how: "`make build`", path: "/", evidence };
@@ -177,6 +177,35 @@ describe("with an isolated repository, for publish tests", () => {
 		repo,
 	}) => {
 		const { server, url } = await serve((_request, response) => {
+			response
+				.writeHead(200, { "Content-Type": "text/html", "X-Cache": "HIT" })
+				.end("<h1>Home</h1>");
+		});
+		try {
+			await rememberProof(home, project, repo, {
+				routes: "[]",
+				served: "stored",
+				webhooks: [],
+				headers: "x-cache",
+			});
+			const { stdout } = await prismic("check", [url, "--skip-draft"]);
+			const date = new Date().toISOString().slice(0, 10);
+			expect(stdout).toContain("- PASS: The page comes from a cache or from build output");
+			expect(stdout).toContain(`- PASS: Freshness proven by the publish test on ${date}`);
+			expect(stdout).not.toContain("freshness unproven");
+		} finally {
+			server.close();
+		}
+	});
+
+	it("fails a page rendered on each request from a snapshot, even with a publish test", async ({
+		expect,
+		prismic,
+		home,
+		project,
+		repo,
+	}) => {
+		const { server, url } = await serve((_request, response) => {
 			response.writeHead(200, { "Content-Type": "text/html" }).end("<h1>Home</h1>");
 		});
 		try {
@@ -185,13 +214,46 @@ describe("with an isolated repository, for publish tests", () => {
 				served: "per-request",
 				webhooks: [],
 			});
-			const { stdout } = await prismic("check", [url, "--skip-draft"]);
-			const date = new Date().toISOString().slice(0, 10);
+			const { stdout, exitCode } = await prismic("check", [url, "--skip-draft"]);
+			expect(exitCode, stdout).toBe(1);
 			expect(stdout).toContain(
-				"- PASS: The page looks rendered on each request, but a publish test proved it serves stored content",
+				"- FAIL: The page is rendered on each request from a snapshot: the publish test shows stored data",
 			);
-			expect(stdout).toContain(`- PASS: Freshness proven by the publish test on ${date}`);
-			expect(stdout).not.toContain("freshness unproven");
+			expect(stdout).toContain("A server that renders each request from a build-time snapshot");
+			expect(stdout).toContain("NOT DONE: ");
+		} finally {
+			server.close();
+		}
+	});
+
+	it("doesn't reuse a publish test after the caching headers changed", async ({
+		expect,
+		prismic,
+		home,
+		project,
+		repo,
+	}) => {
+		const { server, url } = await serve((_request, response) => {
+			response
+				.writeHead(200, {
+					"Content-Type": "text/html",
+					"X-Cache": "HIT",
+					"Cache-Control": "public, s-maxage=60",
+				})
+				.end("<h1>Home</h1>");
+		});
+		try {
+			await rememberProof(home, project, repo, {
+				routes: "[]",
+				served: "stored",
+				webhooks: [],
+				headers: "x-cache",
+			});
+			const { stdout } = await prismic("check", [url, "--skip-draft"]);
+			expect(stdout).toContain(
+				"but it no longer counts: the page's caching headers (then: x-cache, now: cache-control: public,s-maxage=60; x-cache) changed since",
+			);
+			expect(stdout).not.toContain("- PASS: Freshness proven");
 		} finally {
 			server.close();
 		}
@@ -211,7 +273,7 @@ describe("with an isolated repository, for publish tests", () => {
 			await rememberProof(home, project, repo, { routes: "[]", served: "stored", webhooks: [] });
 			const changed = await prismic("check", [url, "--skip-draft"]);
 			expect(changed.exitCode, changed.stdout).toBe(1);
-			expect(changed.stdout).toContain("- FAIL: The page looks rendered on each request");
+			expect(changed.stdout).toContain("- FAIL: The page is rendered on each request");
 			expect(changed.stdout).toContain(
 				"but it no longer counts: how the page is served (then: stored, now: per-request) changed since",
 			);

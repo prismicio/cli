@@ -207,6 +207,28 @@ const CACHE_HEADERS = [
 	"cache-status",
 ];
 
+const CACHE_POLICY_HEADERS = [
+	"cache-control",
+	"cdn-cache-control",
+	"surrogate-control",
+	"vercel-cdn-cache-control",
+	"cloudflare-cdn-cache-control",
+];
+
+/**
+ * The shape of a page's caching headers, framework-neutral: the cache policies' values and which
+ * cache-status headers are present (not their values, like HIT or MISS, nor `Age`, which change
+ * from request to request). A change in caching (a shorter lifetime, a cache removed) changes it.
+ */
+export function cacheHeaderShape(headers: Headers): string {
+	const policies = CACHE_POLICY_HEADERS.flatMap((name) => {
+		const value = headers.get(name);
+		return value ? [`${name}: ${value.toLowerCase().replace(/\s+/g, "")}`] : [];
+	});
+	const statuses = [...CACHE_HEADERS, "x-nextjs-prerender"].filter((name) => headers.has(name));
+	return [...policies, ...statuses].join("; ") || "none";
+}
+
 /** How a page's second response was served, from its headers. Headers can't prove a page isn't cached. */
 export function classifyCaching(headers: Headers, html: string): Caching {
 	const devServer =

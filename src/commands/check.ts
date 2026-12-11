@@ -9,6 +9,7 @@ import { getActiveRepositoryName, getAdapter } from "../adapters";
 import { getHost, getToken, onUnauthorized } from "../auth";
 import {
 	type CheckResult,
+	cacheHeaderShape,
 	classifyCaching,
 	contentTexts,
 	coreTexts,
@@ -83,7 +84,8 @@ const config = {
 
 		A passed publish test is remembered for the repository and site URL (in
 		the CLI's config directory) for 30 days. Later checks count it while the
-		routes, how the page is served, and the webhooks stay the same.
+		routes, how the page is served, its caching headers, and the webhooks
+		stay the same.
 	`,
 	positionals: {
 		url: { description: "Site URL (e.g. http://localhost:3000)", required: true },
@@ -340,6 +342,7 @@ export default createCommand(config, async ({ positionals, values }) => {
 			),
 		);
 	let page: (Fetched & { url: URL }) | undefined;
+	let perRequest: CheckResult | undefined;
 	let builtFile: string | undefined;
 	let document: ContentDocument | undefined;
 	const tried: string[] = [];
@@ -430,6 +433,7 @@ export default createCommand(config, async ({ positionals, values }) => {
 					? "stored"
 					: "per-request",
 			webhooks: active.map((webhook) => webhook.config.url).sort(),
+			headers: cacheHeaderShape(again.headers),
 		};
 		staleWhy = remembered && staleReason(remembered, evidence);
 		reuse = remembered && !staleWhy ? remembered : undefined;
@@ -447,22 +451,17 @@ export default createCommand(config, async ({ positionals, values }) => {
 			caching.results.push(
 				pass("The page comes from a cache or from build output", cache.evidence),
 			);
-		else if (reuse && !values["publish-test"])
-			caching.results.push(
-				pass(
-					"The page looks rendered on each request, but a publish test proved it serves stored content",
-					`${reuse.how}, on ${proofDate(reuse)}; ${cache.evidence}`,
-				),
+		// Neither an HTML file of the build output nor a cache: every request runs the server. A
+		// publish test can't change this: a server that renders a build-time snapshot on each
+		// request passes it, but a CDN can't serve it.
+		else {
+			perRequest = fail(
+				"The page is rendered on each request: it isn't an HTML file of the build output, and no cache says it served it",
+				`use one of the two architectures. Static output: write each page as an HTML file in the build output folder and serve that file as is (a CDN or a static file server can; a server that serves the prerendered files, like a Node adapter or a Go file server, passes too). Cached server rendering: keep rendered pages in a shared cache that the webhook purges per document, and have the cache say so on each response (\`X-Cache: HIT\` or \`MISS\`, or a \`Cache-Status\` header). A server that renders each request from a build-time snapshot (a JSON file, a database, an archive) is neither: every request still runs the app server, and a publish test doesn't change this result. A \`Cache-Control\` lifetime (like \`max-age=60\`) doesn't count either. See ${architecture}.`,
+				cache.evidence,
 			);
-		// With --publish-test, the publish test below decides: headers can't show build-time data.
-		else if (!values["publish-test"])
-			caching.results.push(
-				fail(
-					"The page looks rendered on each request, with no cache in front of it",
-					`production must not fetch Prismic on every request: prerender pages at build time and rebuild on publish (the default), or keep them in a shared cache that a webhook purges. A \`Cache-Control\` lifetime (like \`max-age=60\` or \`s-maxage=60\`) doesn't count and doesn't change this result: nothing in front of this server honors it, and a short lifetime with no purge is on the spec's "Never ship these" list. With static output, write each page as an HTML file in the build output folder and serve that file: the check then finds it. If the page already renders content fetched at build time (a snapshot), or a cache that headers don't show serves it, prove it with \`--publish-test\` (add \`--rebuild "<build command>"\` for a build). See ${architecture}.`,
-					cache.evidence,
-				),
-			);
+			caching.results.push(perRequest);
+		}
 	}
 
 	// Webhook: Prismic tells the site, or the host's deploy hook, about publishes.
@@ -612,10 +611,15 @@ export default createCommand(config, async ({ positionals, values }) => {
 		caching.results.push(
 			pass(
 				`Freshness proven by the publish test on ${proofDate(reuse)}`,
-				`${reuse.how}, page ${reuse.path}; the routes, how the page is served, and the publish webhooks are unchanged since. Run \`--publish-test\` again after changing how pages are fetched, cached, or rebuilt`,
+				`${reuse.how}, page ${reuse.path}; the routes, how the page is served, its caching headers, and the publish webhooks are unchanged since. Run \`--publish-test\` again after changing how pages are fetched, cached, or rebuilt`,
 			),
 		);
 	}
+
+	// A page rendered on each request that still waited for the refresh renders stored data: a snapshot.
+	if (perRequest && proven)
+		perRequest.title =
+			"The page is rendered on each request from a snapshot: the publish test shows stored data, but no HTML file of the build output and no cache serves it";
 
 	// Slice simulator: it renders each local slice from the `state` query parameter.
 	const simulatorPage = simulatorUrl ?? new URL("/slice-simulator", site);
