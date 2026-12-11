@@ -1,5 +1,6 @@
 import { createHash } from "node:crypto";
 
+import { isAgnosticReference } from "./adapters/reference";
 import { INSTRUCTIONS_STATE_PATH } from "./config";
 import { readJsonFile, writeFileRecursive } from "./lib/file";
 
@@ -11,7 +12,8 @@ const AGNOSTIC_HEADER =
 const HEADER =
 	"The CLI changed only Prismic model files, not application code. Make these changes yourself, adapted to this project; the reference code is Next.js (App Router, TypeScript, Cache Components). For other frameworks and languages, `prismic docs view integrate` explains each requirement without an SDK.";
 
-const header = () => (process.env.PRISMIC_REFERENCE_MODE === "agnostic" ? AGNOSTIC_HEADER : HEADER);
+// `PRISMIC_REFERENCE_MODE=nextjs` prints inline Next.js reference code, for comparison.
+const header = () => (isAgnosticReference() ? AGNOSTIC_HEADER : HEADER);
 
 // Commands queue the code changes the agent must make. They are printed once,
 // after the command's own output, so a command that changes several models
