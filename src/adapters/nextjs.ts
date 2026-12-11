@@ -224,9 +224,17 @@ export class NextJsAdapter extends Adapter {
 	}
 }
 
-// The create-next-app home pages lose these lines once someone edits them.
+// A create-next-app home page keeps these lines and imports until someone builds on it.
 const STARTER_HOME_PAGE =
 	/get started by editing|to get started, edit the|<main>\s*<div>hello world!<\/div>\s*<\/main>/i;
+const STARTER_IMPORTS = [
+	"next/head",
+	"next/image",
+	"next/font/google",
+	"next/font/local",
+	"./page.module.css",
+	"@/styles/Home.module.css",
+];
 
 async function deleteStarterHomePage(): Promise<void> {
 	const sourceRoot = await getSourceRoot();
@@ -234,7 +242,13 @@ async function deleteStarterHomePage(): Promise<void> {
 	for (const extension of ["js", "jsx", "ts", "tsx"]) {
 		const path = new URL(`${basename}.${extension}`, sourceRoot);
 		const contents = await readFile(path, "utf8").catch(() => "");
-		if (STARTER_HOME_PAGE.test(contents)) await rm(path);
+		const imports = [...contents.matchAll(/from\s+["']([^"']+)["']/g)].map(([, from]) => from);
+		if (
+			STARTER_HOME_PAGE.test(contents) &&
+			imports.every((from) => STARTER_IMPORTS.includes(from))
+		) {
+			await rm(path);
+		}
 	}
 }
 
