@@ -172,6 +172,11 @@ it("initializes a project with --repo when logged in", async ({
 	const config = JSON.parse(configRaw);
 	expect(config.repositoryName).toBe(repo);
 
+	const client = await readFile(new URL("prismicio.js", project), "utf-8");
+	expect(client.includes("documentAPIEndpoint: prismicConfig.documentAPIEndpoint")).toBe(
+		host !== "prismic.io",
+	);
+
 	const completedSteps = await getOnboardingCompletedSteps({ repo, token, host });
 	expect(completedSteps).toContain("connectPrismic");
 }, 60_000);

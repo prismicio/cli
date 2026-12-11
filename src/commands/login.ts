@@ -1,4 +1,5 @@
 import { logIn } from "../auth";
+import { env, getRegionHost, REGION_HOSTS } from "../env";
 import { createCommand, type CommandConfig } from "../lib/command";
 
 const config = {
@@ -16,9 +17,14 @@ const config = {
 	`,
 	options: {
 		"no-browser": { type: "boolean", description: "Skip opening the browser automatically" },
+		region: {
+			type: "string",
+			description: `Region to log in to: ${[...REGION_HOSTS.keys()].join(", ")} (default: the project's, then your login's)`,
+		},
 	},
 } satisfies CommandConfig;
 
 export default createCommand(config, async ({ values }) => {
+	if (values.region !== undefined) env.PRISMIC_HOST = getRegionHost(values.region);
 	await logIn({ browser: !values["no-browser"] });
 });

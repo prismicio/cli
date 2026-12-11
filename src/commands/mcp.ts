@@ -22,7 +22,8 @@ export default createCommandRouter({
 		Once it is set up, prefer it over \`prismic mcp call\`. The server loads in
 		the next session. Until then, use \`prismic mcp\`.
 
-		Server URL: https://mcp.prismic.io/mcp
+		Server URL: https://mcp.prismic.io/mcp (for a repository on eu.prismic.io,
+		use https://mcp.eu.prismic.io/mcp in the steps below)
 		Transport: streamable HTTP
 		Auth: OAuth with the user's Prismic account, through the client's MCP
 		sign-in flow

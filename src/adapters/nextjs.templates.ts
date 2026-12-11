@@ -367,12 +367,17 @@ export function prismicIOFileTemplate({
 	appRouter,
 	cacheComponents,
 	hasSrcDirectory,
+	documentAPIEndpoint,
 }: {
 	typescript: boolean;
 	appRouter: boolean;
 	cacheComponents: boolean;
 	hasSrcDirectory: boolean;
+	documentAPIEndpoint: boolean;
 }): string {
+	const clientOptions = documentAPIEndpoint
+		? "documentAPIEndpoint: prismicConfig.documentAPIEndpoint,\nroutes: prismicConfig.routes,"
+		: "routes: prismicConfig.routes,";
 	const configImportPath = `${hasSrcDirectory ? ".." : "."}/prismic.config.json`;
 
 	let importsContents: string;
@@ -396,7 +401,7 @@ export function prismicIOFileTemplate({
 			 */
 			export const createClient = (config: ClientConfig = {}) => {
 				return baseCreateClient(repositoryName, {
-					routes: prismicConfig.routes,
+					${clientOptions}
 					...config,
 				});
 			};
@@ -416,7 +421,7 @@ export function prismicIOFileTemplate({
 			 */
 			export const createClient = (config = {}) => {
 				return baseCreateClient(repositoryName, {
-					routes: prismicConfig.routes,
+					${clientOptions}
 					...config,
 				});
 			};
@@ -440,7 +445,7 @@ export function prismicIOFileTemplate({
 			 */
 			export const createClient = (config: ClientConfig = {}) => {
 				const client = baseCreateClient(repositoryName, {
-					routes: prismicConfig.routes,
+					${clientOptions}
 					fetchOptions:
 						process.env.NODE_ENV === 'production'
 							? { next: { tags: ['prismic'] }, cache: 'force-cache' }
@@ -469,7 +474,7 @@ export function prismicIOFileTemplate({
 			 */
 			export const createClient = (config = {}) => {
 				const client = baseCreateClient(repositoryName, {
-					routes: prismicConfig.routes,
+					${clientOptions}
 					fetchOptions:
 						process.env.NODE_ENV === 'production'
 							? { next: { tags: ['prismic'] }, cache: 'force-cache' }
@@ -498,7 +503,7 @@ export function prismicIOFileTemplate({
 			 */
 			export const createClient = ({ previewData, req, ...config }: CreateClientConfig = {}) => {
 				const client = baseCreateClient(repositoryName, {
-					routes: prismicConfig.routes,
+					${clientOptions}
 					...config,
 				});
 
@@ -523,7 +528,7 @@ export function prismicIOFileTemplate({
 			 */
 			export const createClient = ({ previewData, req, ...config } = {}) => {
 				const client = baseCreateClient(repositoryName, {
-					routes: prismicConfig.routes,
+					${clientOptions}
 					...config,
 				});
 

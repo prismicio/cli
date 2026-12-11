@@ -31,8 +31,10 @@ import { CommandError } from "./lib/command";
 import { type Lock, LockTimeoutError } from "./lib/lock";
 import { createGuest, getUserProfile, isGuestClaimed, validateToken } from "./lib/prismic/client";
 import { ForbiddenRequestError, UnauthorizedRequestError } from "./lib/request";
+import { sentrySetUser } from "./lib/sentry";
 import { dedent } from "./lib/string";
 import { appendTrailingSlash } from "./lib/url";
+import { readConfig } from "./project";
 import {
 	forgetTrackedUser,
 	getLoginResult,
@@ -45,12 +47,13 @@ const REFRESH_MARGIN_MS = 5 * 60 * 1000;
 // Auth0's device codes expire after 15 minutes.
 const LOGIN_WAIT_MS = 15 * 60 * 1000;
 const PENDING_POLL_MS = 1000;
-const LOGIN_PARAMS = { audience: "prismic.io", scope: "openid profile email offline_access" };
+const LOGIN_SCOPE = "openid profile email offline_access";
 const LEGACY_AUTH_FILE_PATH = new URL(".prismic", appendTrailingSlash(pathToFileURL(homedir())));
 
 type Login = {
 	host: string;
 	auth0: Auth0Config;
+	audience: string;
 	startedAt: number;
 	resumed: boolean;
 	/** A login saved by another command meanwhile changes it. */
@@ -104,8 +107,19 @@ export async function getHost(): Promise<string> {
 	if (env.PRISMIC_HOST) return env.PRISMIC_HOST;
 	// Read once, so a command keeps its host even if another command logs in to
 	// another host meanwhile.
-	savedHost ??= readLoginSummary().then((summary) => summary.host);
+	savedHost ??= getProjectHost().then(
+		async (projectHost) => projectHost ?? (await readLoginSummary()).host,
+	);
 	return (await savedHost) || DEFAULT_PRISMIC_HOST;
+}
+
+// A project knows its host: init writes the region's documentAPIEndpoint, and
+// projects on prismic.io have none. Outside a project, the saved login decides.
+async function getProjectHost(): Promise<string | undefined> {
+	const config = await readConfig().catch(() => undefined);
+	if (!config) return;
+	if (!config.documentAPIEndpoint) return DEFAULT_PRISMIC_HOST;
+	return new URL(config.documentAPIEndpoint).hostname.split(".cdn.")[1];
 }
 
 async function getSessionToken(
@@ -211,7 +225,17 @@ export async function reauthenticate(
 	const token =
 		(await getSessionToken({ forceRefresh: true })) ?? (options.guest && (await startGuest()));
 	if (token) return token;
-	console.error(ended ? "Your login expired." : "You are not logged in.");
+	// A logout keeps the host with an empty client ID, and the website generator saves only the host.
+	const summary = await readLoginSummary();
+	const loginHost = summary.clientId ? summary.host : undefined;
+	const host = await getHost();
+	console.error(
+		ended
+			? "Your login expired."
+			: loginHost && loginHost !== host
+				? `You are logged in to ${loginHost}, not ${host}. Logging in to ${host} replaces that login.`
+				: "You are not logged in.",
+	);
 	if (options.guest) await printParkedGuest().catch(() => {});
 	return logIn(options);
 }
@@ -219,8 +243,9 @@ export async function reauthenticate(
 export async function logIn(options: { browser?: boolean } = {}): Promise<string> {
 	const { browser = false } = options;
 	const host = await getHost();
-	const auth0 = getAuth0Config(host);
-	if (!auth0) throw new CommandError(`Login isn't available for ${host}. Use PRISMIC_TOKEN.`);
+	const config = getAuth0Config(host);
+	if (!config) throw new CommandError(`Login isn't available for ${host}. Use PRISMIC_TOKEN.`);
+	const { audience, ...auth0 } = config;
 
 	// An agent, or a run without a terminal, may not be on the user's device.
 	const isPerson =
@@ -228,6 +253,7 @@ export async function logIn(options: { browser?: boolean } = {}): Promise<string
 	const login: Login = {
 		host,
 		auth0,
+		audience,
 		startedAt: Date.now(),
 		resumed: false,
 		waited: false,
@@ -451,22 +477,42 @@ export function getApiUrl(host: string): URL {
 }
 
 // Native client IDs are public.
-function getAuth0Config(host: string): Auth0Config | undefined {
+function getAuth0Config(host: string): (Auth0Config & { audience: string }) | undefined {
 	// Tests use a fake Auth0 server. Releases drop this branch, so a stray
 	// variable can't send a real login to another tenant.
 	if (process.env.PROD === "false" && env.PRISMIC_AUTH0_DOMAIN) {
-		return { auth0Domain: env.PRISMIC_AUTH0_DOMAIN, clientId: env.PRISMIC_AUTH0_CLIENT_ID ?? "" };
+		return {
+			auth0Domain: env.PRISMIC_AUTH0_DOMAIN,
+			clientId: env.PRISMIC_AUTH0_CLIENT_ID ?? "",
+			audience: "prismic.io",
+		};
 	}
 	if (host === "prismic.io") {
-		return { auth0Domain: "auth0.prismic.io", clientId: "V1yuPKJOHhuHNMR4Oeo2fj5uTCfVebny" };
+		return {
+			auth0Domain: "auth0.prismic.io",
+			clientId: "V1yuPKJOHhuHNMR4Oeo2fj5uTCfVebny",
+			audience: "prismic.io",
+		};
+	}
+	if (host === "eu.prismic.io") {
+		return {
+			auth0Domain: "auth0.eu.prismic.io",
+			clientId: "kTrHWnmRzYPt2NAsxmveZ7Z5OVzPtsql",
+			audience: "eu.prismic.io",
+		};
 	}
 	if (host === "wroom.io" || host === "devops-wroom.com") {
-		return { auth0Domain: "auth0.wroom.io", clientId: "UKxsYw8EcAspkUPRvoFkrO1aj9cA3zkd" };
+		return {
+			auth0Domain: "auth0.wroom.io",
+			clientId: "UKxsYw8EcAspkUPRvoFkrO1aj9cA3zkd",
+			audience: "prismic.io",
+		};
 	}
 	if (/^[a-z0-9-]+-wroom\.com$/.test(host)) {
 		return {
 			auth0Domain: "auth0.platform-wroom.com",
 			clientId: "Opbx7JjftGb5sgjIWKVx0XDBSrW37say",
+			audience: "prismic.io",
 		};
 	}
 }
@@ -504,6 +550,7 @@ async function completeLogin(login: Login, options: { browser: boolean }): Promi
 	await forgetTrackedUser();
 	const profile = await getUserProfile({ getToken: async () => saved.token, host: login.host });
 	trackUser(profile);
+	sentrySetUser({ id: profile.shortId });
 	return { ...saved, status: "logged-in", email: profile.email };
 }
 
@@ -548,7 +595,8 @@ async function startLogin(login: Login): Promise<StartedLogin> {
 			return { status: "saved", token, store: current.store, storeReason: current.storeReason };
 		}
 
-		const pending = { ...(await startDeviceLogin(LOGIN_PARAMS, login.auth0)), host: login.host };
+		const params = { audience: login.audience, scope: LOGIN_SCOPE };
+		const pending = { ...(await startDeviceLogin(params, login.auth0)), host: login.host };
 		login.pending = pending;
 		login.startedAt = pending.startedAt;
 		const store = await prepareLogin(lock);

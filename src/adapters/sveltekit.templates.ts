@@ -3,7 +3,16 @@ import { pascalCase } from "change-case";
 
 import { dedent } from "../lib/string";
 
-export function prismicIOFileTemplate({ typescript }: { typescript: boolean }): string {
+export function prismicIOFileTemplate({
+	typescript,
+	documentAPIEndpoint,
+}: {
+	typescript: boolean;
+	documentAPIEndpoint: boolean;
+}): string {
+	const clientOptions = documentAPIEndpoint
+		? "documentAPIEndpoint: prismicConfig.documentAPIEndpoint,\nroutes: prismicConfig.routes,"
+		: "routes: prismicConfig.routes,";
 	if (typescript) {
 		return dedent`
 			import { createClient as baseCreateClient } from "@prismicio/client";
@@ -25,7 +34,7 @@ export function prismicIOFileTemplate({ typescript }: { typescript: boolean }): 
 			 */
 			export const createClient = ({ cookies, ...config }: CreateClientConfig = {}) => {
 				const client = baseCreateClient(repositoryName, {
-					routes: prismicConfig.routes,
+					${clientOptions}
 					...config,
 				});
 
@@ -56,7 +65,7 @@ export function prismicIOFileTemplate({ typescript }: { typescript: boolean }): 
 		 */
 		export const createClient = ({ cookies, ...config } = {}) => {
 			const client = baseCreateClient(repositoryName, {
-				routes: prismicConfig.routes,
+				${clientOptions}
 				...config,
 			});
 

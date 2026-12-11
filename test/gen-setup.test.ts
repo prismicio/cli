@@ -175,6 +175,29 @@ it("skips the instructions when the project renders the component", async ({
 	expect(stdout).not.toContain("PrismicPreview");
 });
 
+it("asks to point an existing client at the project's region", async ({
+	expect,
+	project,
+	repo,
+	prismic,
+}) => {
+	await writeFile(
+		new URL("prismic.config.json", project),
+		JSON.stringify({
+			repositoryName: repo,
+			documentAPIEndpoint: `https://${repo}.cdn.eu.prismic.io/api/v2`,
+		}),
+	);
+	await writeFile(new URL("prismicio.js", project), "baseCreateClient(repositoryName, {});");
+
+	const { stdout, stderr, exitCode } = await prismic("gen", ["setup", "--no-install"], {
+		nodeOptions: { env: { PRISMIC_HOST: "" } },
+	});
+	expect(exitCode, stderr).toBe(0);
+	expect(stdout).toContain("point the Prismic client in prismicio.js at eu.prismic.io");
+	expect(stdout).toContain("+   documentAPIEndpoint: prismicConfig.documentAPIEndpoint,");
+});
+
 it(
 	"does not ask for the preview component in a layout it generated itself",
 	{ timeout: 30_000 },
