@@ -1,4 +1,7 @@
+import { fileURLToPath } from "node:url";
+
 import { PUBLISH_TESTS_PATH } from "../config";
+import { findProjectRoot } from "../project";
 import { readJsonFile, writeFileRecursive } from "./file";
 
 // A passed publish test, remembered per repository and site URL, so a later `prismic check`
@@ -21,11 +24,18 @@ export type Proof = { date: string; how: string; path: string; evidence: Evidenc
 
 type Store = Record<string, Proof>;
 
-const key = (repo: string, site: string) => `${repo} ${new URL(site).origin}`;
+// A local site gets a new port from run to run, so its key is the project instead of the origin.
+const LOCAL = /^(localhost|127\.0\.0\.1|\[::1\]|0\.0\.0\.0)$|\.localhost$/;
+const key = async (repo: string, site: string) => {
+	const url = new URL(site);
+	if (!LOCAL.test(url.hostname)) return `${repo} ${url.origin}`;
+	const root = await findProjectRoot().catch(() => undefined);
+	return `${repo} local:${root ? fileURLToPath(root) : process.cwd()}`;
+};
 
 export async function readProof(repo: string, site: string): Promise<Proof | undefined> {
 	const store = await readJsonFile<Store>(PUBLISH_TESTS_PATH).catch(() => ({}) as Store);
-	return store[key(repo, site)];
+	return store[await key(repo, site)];
 }
 
 /** Saves a passed publish test, or forgets it with `undefined` (after a failed one). */
@@ -35,8 +45,9 @@ export async function saveProof(
 	proof: Proof | undefined,
 ): Promise<void> {
 	const store = await readJsonFile<Store>(PUBLISH_TESTS_PATH).catch(() => ({}) as Store);
-	if (proof) store[key(repo, site)] = proof;
-	else if (key(repo, site) in store) delete store[key(repo, site)];
+	const name = await key(repo, site);
+	if (proof) store[name] = proof;
+	else if (name in store) delete store[name];
 	else return;
 	await writeFileRecursive(PUBLISH_TESTS_PATH, JSON.stringify(store, null, 2));
 }

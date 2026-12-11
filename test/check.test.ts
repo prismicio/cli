@@ -1,6 +1,7 @@
-import { mkdir, writeFile } from "node:fs/promises";
+import { mkdir, realpath, writeFile } from "node:fs/promises";
 import { createServer, type RequestListener, type Server } from "node:http";
 import type { AddressInfo } from "node:net";
+import { fileURLToPath } from "node:url";
 
 import type { SharedSliceModel } from "@prismicio/types-internal";
 import lzString from "lz-string";
@@ -152,8 +153,8 @@ it("doesn't count a cache lifetime as a cache", async ({ expect, prismic }) => {
 /** Writes a passed publish test to the CLI's config directory, as `--publish-test` saves it. */
 async function rememberProof(
 	home: URL,
+	project: URL,
 	repo: string,
-	url: string,
 	evidence: { routes: string; served: string; webhooks: string[] },
 	date = new Date().toISOString(),
 ): Promise<void> {
@@ -161,7 +162,7 @@ async function rememberProof(
 	await mkdir(new URL(".config/prismic/", home), { recursive: true });
 	await writeFile(
 		new URL(".config/prismic/publish-tests.json", home),
-		JSON.stringify({ [`${repo} ${new URL(url).origin}`]: proof }),
+		JSON.stringify({ [`${repo} local:${await realpath(fileURLToPath(project))}/`]: proof }),
 	);
 }
 
@@ -172,13 +173,18 @@ describe("with an isolated repository, for publish tests", () => {
 		expect,
 		prismic,
 		home,
+		project,
 		repo,
 	}) => {
 		const { server, url } = await serve((_request, response) => {
 			response.writeHead(200, { "Content-Type": "text/html" }).end("<h1>Home</h1>");
 		});
 		try {
-			await rememberProof(home, repo, url, { routes: "[]", served: "per-request", webhooks: [] });
+			await rememberProof(home, project, repo, {
+				routes: "[]",
+				served: "per-request",
+				webhooks: [],
+			});
 			const { stdout } = await prismic("check", [url, "--skip-draft"]);
 			const date = new Date().toISOString().slice(0, 10);
 			expect(stdout).toContain(
@@ -195,13 +201,14 @@ describe("with an isolated repository, for publish tests", () => {
 		expect,
 		prismic,
 		home,
+		project,
 		repo,
 	}) => {
 		const { server, url } = await serve((_request, response) => {
 			response.writeHead(200, { "Content-Type": "text/html" }).end("<h1>Home</h1>");
 		});
 		try {
-			await rememberProof(home, repo, url, { routes: "[]", served: "stored", webhooks: [] });
+			await rememberProof(home, project, repo, { routes: "[]", served: "stored", webhooks: [] });
 			const changed = await prismic("check", [url, "--skip-draft"]);
 			expect(changed.exitCode, changed.stdout).toBe(1);
 			expect(changed.stdout).toContain("- FAIL: The page looks rendered on each request");
@@ -211,8 +218,8 @@ describe("with an isolated repository, for publish tests", () => {
 			const old = new Date(Date.now() - 31 * 86_400_000).toISOString();
 			await rememberProof(
 				home,
+				project,
 				repo,
-				url,
 				{ routes: "[]", served: "per-request", webhooks: [] },
 				old,
 			);
