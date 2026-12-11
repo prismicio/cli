@@ -32,8 +32,12 @@ function guide(ctx: ReferenceContext, anchor = ""): string {
 	return page ? `prismic docs view ${page}` : `prismic docs view integrate${anchor}`;
 }
 
+const conventions = `
+**Use the stack's own features first:** for data fetching, templates, routing, and caching, use your framework's or generator's own features and conventions before you write your own. Check its documentation for each one. Write custom code only for what it doesn't do.
+`.trim();
+
 const staticSiteGenerators = `
-**Static site generators:** if the project uses a static site generator, fetch content with the generator's own data features and render slices in its own templates. Previews and the slice simulator run the generator itself with the preview ref. Don't add a separate renderer or HTML shell, and don't add a JavaScript layer to a stack that isn't JavaScript. If the generator lacks a feature (like creating pages from data, or converting rich text to HTML), a short prebuild step that writes files for the generator is fine: write it as a shell script or in the stack's own language, never with Node.js or \`@prismicio/client\` on a stack that isn't JavaScript, and run the same step for the build, previews, and the slice simulator. Details: \`prismic docs view integrate#static-site-generators\`.
+**Static site generators:** if the project uses a static site generator, fetch content with the generator's own data features (like remote data loading, data files, or content adapters that create pages from data) and render slices in its own templates. Previews and the slice simulator run the generator itself with the preview ref. Don't add a separate renderer or HTML shell, and don't add a JavaScript layer to a stack that isn't JavaScript. A prebuild step that writes files for the generator is the exception, not the default: add one only for a feature you looked for in the generator's documentation and found missing (like creating pages from remote data, or converting rich text to HTML). Name that missing feature, and where you checked, in a comment at the top of the script. Write it as a shell script or in the stack's own language, never with Node.js or \`@prismicio/client\` on a stack that isn't JavaScript, and run the same step for the build, previews, and the slice simulator. Details: \`prismic docs view integrate#static-site-generators\`.
 `.trim();
 
 const architecture = `
@@ -41,9 +45,9 @@ const architecture = `
 
 A production website uses one of these two architectures. Plain server rendering that fetches Prismic on every request with no cache is for local development only: never ship it, even for a small marketing website. A short cache lifetime with no webhook purge (like \`s-maxage=60\` alone) doesn't count either. Whichever you pick, finish with step 8's checks.
 
-- **Cached server rendering**: the server renders pages, and a cache (the CDN, or the framework's page or data cache) keeps them until Prismic says they changed. A webhook route purges only the changed pages, so updates show in seconds. The same server renders previews and the slice simulator, uncached. Pick it when changes must show in seconds, or you already run a server.
+- **Cached server rendering**: the server renders pages, and a production cache keeps them until Prismic says they changed. The cache is shared by all server instances and survives restarts and deploys: the framework's page or data cache, a CDN with tag or URL purge, or a shared store (like Redis or the framework's cache backend). A dictionary in process memory is not enough. A webhook route purges only the changed pages, so updates show in seconds. The same server renders previews and the slice simulator, uncached. Pick it when changes must show in seconds, or you already run a server.
 - **Static output with a rebuild**: a build writes plain HTML for every page; the CDN serves it. The Prismic webhook calls the host's deploy hook (30–120 s). Previews and the slice simulator run in host functions or one small preview deployment, with the site's own templates. Pick it for marketing websites where a short rebuild is fine.
-- Fully static output and instant updates can't both hold. Never poll Prismic for changes. Previews use the same templates as live pages. Details: \`prismic docs view integrate#choose-an-architecture\`.
+- Fully static output and instant updates can't both hold. Never poll Prismic for changes: no timers or cron jobs that refetch, and no check of the master ref on each request. Previews use the same templates as live pages. Details: \`prismic docs view integrate#choose-an-architecture\`.
 - Done means: right after a publish, a page is still stale; after the webhook call or the rebuild, it is fresh; drafts show only with the preview cookie.
 `.trim();
 
@@ -72,6 +76,8 @@ export function setupReference(ctx: ReferenceContext = referenceContext()): stri
 		: `Write each piece below. Keep the names in **Requirements** so later CLI output (slices, pages, types) still applies. Framework guides with idiomatic details: \`prismic docs view nextjs\`, \`prismic docs view nuxt\`, \`prismic docs view sveltekit\`. For any other framework, and for languages other than JavaScript, read \`prismic docs view integrate\` first: it explains each requirement without an SDK. Notes marked "Next.js only" apply only to the Next.js reference; skip them in other frameworks.`;
 	return `
 ## Integrate Prismic into the website
+
+${conventions}
 
 ${staticSiteGenerators}
 
@@ -225,9 +231,9 @@ export default function Loading() {
 ### 6. Caching and content updates
 
 Requirements (pick the one that matches your architecture; plain uncached server rendering is not an option in production):
-- Cached server rendering: cache pages or Prismic content for as long as possible, tagged with the IDs of the documents they show. Add a webhook route (for example \`POST /api/revalidate\`) that Prismic calls on publish. When the body's \`type\` is \`api-update\`, purge the cache of the IDs in its \`documents\` array. Register it once deployed: \`prismic webhook create https://<your-domain>/api/revalidate\`.
+- Cached server rendering: cache pages or Prismic content for as long as possible, tagged with the IDs of the documents they show. Use a cache that all server instances share and that survives restarts: the framework's own cache (with a shared backend), a CDN with tag or URL purge, or a shared store. Not a dictionary in process memory. Add a webhook route (for example \`POST /api/revalidate\`) that Prismic calls on publish. When the body's \`type\` is \`api-update\`, purge the cache of the IDs in its \`documents\` array, and only those: never clear the whole site on every publish. (Purge everything only when the payload has no document IDs, such as a release or a model change.) Register it once deployed: \`prismic webhook create https://<your-domain>/api/revalidate\`.
 - Static output with a rebuild: the build fetches published content and writes HTML. Register the host's deploy hook as the webhook: \`prismic webhook create <deploy hook URL>\`. The site needs no webhook route. Static site generators fetch content with their own data features and render slices in their own templates: \`prismic docs view integrate#static-site-generators\`.
-- Never poll the Content API for changes.
+- Never poll the Content API for changes, and don't fetch the master ref on each request to check for them.
 ${code(
 	`Reference (Next.js only: pages tag their data with \`cacheTagPrismicPages()\`; see the page references the CLI prints for page types):\n${fence(
 		"ts",
