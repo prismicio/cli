@@ -911,7 +911,7 @@ async function buildOutputFile(pathname: string, body: string): Promise<string |
 	if (!root) return;
 	const files = await glob(
 		names.map((name) => `**/${name}`),
-		{ cwd: root, ignore: ["**/node_modules/**", "**/.git/**", "**/vendor/**"], deep: 8 },
+		{ cwd: root, dot: true, ignore: ["**/node_modules/**", "**/.git/**", "**/vendor/**"], deep: 8 },
 	);
 	const normalize = (html: string) => html.replace(/\s+/g, " ").trim();
 	for (const file of files) {

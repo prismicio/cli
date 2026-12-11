@@ -113,15 +113,15 @@ it("reports what a broken site must fix", async ({ expect, prismic, project }) =
 
 it("recognizes a page served from the build output", async ({ expect, prismic, project }) => {
 	const html = "<!doctype html><body><h1>Home</h1></body>";
-	await mkdir(new URL("dist/", project), { recursive: true });
-	await writeFile(new URL("dist/index.html", project), html);
+	await mkdir(new URL(".output/public/", project), { recursive: true });
+	await writeFile(new URL(".output/public/index.html", project), html);
 	const { server, url } = await serve((_request, response) => {
 		response.writeHead(200, { "Content-Type": "text/html" }).end(html);
 	});
 	try {
 		const { stdout } = await prismic("check", [url, "--skip-draft"]);
 		expect(stdout).toContain(
-			"- PASS: The page comes from build output (same HTML as dist/index.html)",
+			"- PASS: The page comes from build output (same HTML as .output/public/index.html)",
 		);
 	} finally {
 		server.close();
