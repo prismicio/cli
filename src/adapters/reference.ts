@@ -39,7 +39,7 @@ const staticSiteGenerators = `
 const architecture = `
 ### Choose an architecture first
 
-A production website uses one of these two architectures. Plain server rendering that fetches Prismic on every request with no cache is for local development only: never ship it, even for a small marketing website.
+A production website uses one of these two architectures. Plain server rendering that fetches Prismic on every request with no cache is for local development only: never ship it, even for a small marketing website. A short cache lifetime with no webhook purge (like \`s-maxage=60\` alone) doesn't count either. Whichever you pick, finish with step 8's checks.
 
 - **Cached server rendering**: the server renders pages, and a cache (the CDN, or the framework's page or data cache) keeps them until Prismic says they changed. A webhook route purges only the changed pages, so updates show in seconds. The same server renders previews and the slice simulator, uncached. Pick it when changes must show in seconds, or you already run a server.
 - **Static output with a rebuild**: a build writes plain HTML for every page; the CDN serves it. The Prismic webhook calls the host's deploy hook (30–120 s). Previews and the slice simulator run in host functions or one small preview deployment, with the site's own templates. Pick it for marketing websites where a short rebuild is fine.
