@@ -15,15 +15,13 @@ it("shows the modeling, routes, and previews guides only when an agent is detect
 	expect,
 	prismic,
 }) => {
-	const agent = await prismic("", ["--help"], {
-		nodeOptions: { env: { AI_AGENT: "test-agent" } },
-	});
-	const human = await prismic("", ["--help"], {
-		nodeOptions: { env: { AI_AGENT: "" } },
-	});
+	const agentHelp = (
+		await prismic("", ["--help"], { nodeOptions: { env: { AI_AGENT: "test-agent" } } })
+	).stdout;
+	const humanHelp = (await prismic("", ["--help"])).stdout;
 	for (const section of ["MODELING", "ROUTES", "PREVIEWS"]) {
-		expect(agent.stdout).toMatch(new RegExp(`^${section}$`, "m"));
-		expect(human.stdout).not.toMatch(new RegExp(`^${section}$`, "m"));
+		expect(agentHelp).toMatch(new RegExp(`^${section}$`, "m"));
+		expect(humanHelp).not.toMatch(new RegExp(`^${section}$`, "m"));
 	}
 });
 
