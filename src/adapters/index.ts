@@ -1,6 +1,6 @@
 import { rm } from "node:fs/promises";
 import { relative } from "node:path";
-import { pathToFileURL } from "node:url";
+import { fileURLToPath, pathToFileURL } from "node:url";
 
 import type { DynamicCustomTypeModel, SharedSliceModel } from "@prismicio/types-internal";
 import { generateTypes } from "prismic-ts-codegen";
@@ -259,7 +259,16 @@ export class Adapter {
 
 	// Called after every model change. Queues the types update for the agent.
 	async generateTypes(): Promise<void> {
-		addInstruction("types", typesReference());
+		const root = await findProjectRoot();
+		const usesTypeScript =
+			(await exists(new URL("tsconfig.json", root))) ||
+			(
+				await glob("**/*.{ts,tsx,mts,cts}", {
+					cwd: fileURLToPath(root),
+					ignore: ["**/node_modules/**", "**/.*/**"],
+				})
+			).length > 0;
+		if (usesTypeScript) addInstruction("types", typesReference());
 	}
 
 	async getEnvironment(): Promise<string | undefined> {

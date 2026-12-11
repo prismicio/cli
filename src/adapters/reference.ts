@@ -69,6 +69,7 @@ Requirements:
 - An exit preview route (reference: \`GET /api/exit-preview\`). It deletes the cookie (same \`Path\`, \`SameSite\`, and \`Secure\`) and answers 200 with \`Cache-Control: no-store\`.
 - Pages fetch content with the cookie's value as the ref (\`{ ref }\`) when it is set, and never cache previewed content as published content.
 - The Prismic toolbar script on every page: \`https://static.cdn.prismic.io/prismic.js?new=true&repo=<repositoryName>\`. It shows the preview bar and lets editors leave the preview. It fires \`prismicPreviewUpdate\` and \`prismicPreviewEnd\` on \`window\`, and reloads the page unless you call \`preventDefault()\`.
+- The Page Builder loads previewed pages and the preview route in an iframe from \`https://*.prismic.io\`. Allow it: send \`Content-Security-Policy: frame-ancestors 'self' https://*.prismic.io\` and no \`X-Frame-Options: DENY\` (some frameworks, like Django, deny framing by default).
 - Details: \`prismic docs view integrate#previews\`.
 
 Reference:
@@ -122,6 +123,7 @@ ${fence(
 
 Requirements:
 - A page (reference: \`/slice-simulator\`) that renders the slices Prismic sends it with the slice components map, so editors see slices while they model them.
+- The Page Builder loads it in an iframe from \`https://*.prismic.io\`, so allow that origin to frame it (see Previews).
 - Without an official integration, build it with \`@prismicio/simulator\` (\`SimulatorManager\` from \`@prismicio/simulator/kit\`) and \`lz-string\`. Protocol, required DOM classes, and a vanilla JavaScript client: \`prismic docs view integrate#slice-simulator\`.
 
 Reference:
@@ -183,12 +185,12 @@ export async function POST(request: Request) {
 
 ### 7. Register the development URLs with Prismic
 
-Run these with the dev server's port and the paths you chose (the reference uses Next.js's default, 3000):
+Run these with the dev server's port and the paths you chose (the reference, Next.js, uses port 3000):
 ${fence(
 	"sh",
 	`
-npx prismic preview add http://localhost:3000/api/preview --name Development
-npx prismic preview set-simulator http://localhost:3000/slice-simulator
+npx prismic preview add http://localhost:<port>/api/preview --name Development
+npx prismic preview set-simulator http://localhost:<port>/slice-simulator
 `,
 )}
 `;
@@ -198,7 +200,7 @@ export function typesReference(): string {
 	return `
 ## Update the TypeScript types
 
-The models changed. If the project uses TypeScript, regenerate its Prismic types file. Components and pages read the types from \`@prismicio/client\`'s \`Content\` namespace, such as \`Content.HeroSlice\` or \`Content.PageDocument\`.
+The models changed. Regenerate the project's Prismic types file. Components and pages read the types from \`@prismicio/client\`'s \`Content\` namespace, such as \`Content.HeroSlice\` or \`Content.PageDocument\`.
 
 ${fence("sh", "npx prismic gen types > prismicio-types.d.ts")}
 `;

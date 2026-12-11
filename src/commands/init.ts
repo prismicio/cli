@@ -1,3 +1,7 @@
+import { constants } from "node:fs";
+import { access } from "node:fs/promises";
+import { fileURLToPath } from "node:url";
+
 import { type Adapter, FRAMEWORKS, getAdapter, NoSupportedFrameworkError } from "../adapters";
 import { getHost, getToken, reauthenticate } from "../auth";
 import { DEFAULT_PRISMIC_HOST, env } from "../env";
@@ -24,11 +28,11 @@ import {
 	type Config,
 	createConfig,
 	deleteLegacySliceMachineConfig,
+	findProjectRoot,
 	InvalidLegacySliceMachineConfigError,
 	MissingPrismicConfigError,
 	readConfig,
 	readLegacySliceMachineConfig,
-	UnknownProjectRootError,
 	updateConfig,
 } from "../project";
 import { createRepo } from "./repo-create";
@@ -111,6 +115,7 @@ export default createCommand(config, async ({ values }) => {
 		`);
 	}
 	const isExistingProjectHandoff = existingConfig !== undefined && explicitRepo !== undefined;
+	await assertWritableProjectRoot();
 
 	// Load legacy slicemachine.config.json
 	let legacySliceMachineConfig;
@@ -215,12 +220,7 @@ export default createCommand(config, async ({ values }) => {
 				routes: [],
 			});
 		}
-	} catch (error) {
-		if (error instanceof UnknownProjectRootError) {
-			throw new CommandError(
-				"Could not find a package.json file. Run this command from a project directory.",
-			);
-		}
+	} catch {
 		throw new CommandError("Failed to create prismic.config.json.");
 	}
 
@@ -230,7 +230,9 @@ export default createCommand(config, async ({ values }) => {
 		} catch {}
 		// Slice Machine is replaced by the Type Builder and CLI, so its packages
 		// are no longer needed after migrating.
-		const { dependencies, devDependencies, peerDependencies } = await readPackageJson();
+		const { dependencies, devDependencies, peerDependencies } = await readPackageJson().catch(
+			() => ({}) as Awaited<ReturnType<typeof readPackageJson>>,
+		);
 		const sliceMachinePackages = Object.keys({
 			...dependencies,
 			...devDependencies,
@@ -312,8 +314,19 @@ export default createCommand(config, async ({ values }) => {
 	if (!noSetup && !existingConfig) adapter.addSetupInstructions();
 });
 
+// Checked before any remote change, so a failure leaves the repository untouched.
+async function assertWritableProjectRoot(): Promise<void> {
+	const root = await findProjectRoot();
+	try {
+		await access(root, constants.W_OK);
+	} catch {
+		throw new CommandError(`Cannot write to the project root (${fileURLToPath(root)}).`);
+	}
+}
+
 async function isStarterPackage(starter: NonNullable<Repository["starter"]>): Promise<boolean> {
-	const packageJson = await readPackageJson();
+	const packageJson = await readPackageJson().catch(() => undefined);
+	if (!packageJson) return false;
 	const starterPackageName = starter.id.split("/").at(-1);
 	return Boolean(starterPackageName && packageJson.name === starterPackageName);
 }

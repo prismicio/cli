@@ -6,10 +6,10 @@ import * as z from "zod/mini";
 
 import { findUpward, readJsonFile } from "./lib/file";
 import { stringify } from "./lib/json";
-import { findPackageJson, MissingPackageJson } from "./lib/packageJson";
 import { appendTrailingSlash } from "./lib/url";
 
 const CONFIG_FILENAME = "prismic.config.json";
+const PROJECT_ROOT_MARKERS = ["package.json", ".git"];
 
 const RouteSchema = z.object({
 	type: z.string(),
@@ -57,7 +57,7 @@ export async function updateConfig(updates: Partial<Config>): Promise<Config> {
 }
 
 async function findConfigPath(): Promise<URL> {
-	const configPath = await findUpward(CONFIG_FILENAME, { stop: "package.json" });
+	const configPath = await findUpward(CONFIG_FILENAME, { stop: PROJECT_ROOT_MARKERS });
 	if (!configPath) throw new MissingPrismicConfigError();
 	return configPath;
 }
@@ -67,24 +67,12 @@ export class MissingPrismicConfigError extends Error {
 	message = `Could not find a ${CONFIG_FILENAME} file. Run \`prismic init\` to create a config.`;
 }
 
+// The project root is the nearest folder with a package.json, else the git
+// root, else the current directory, so projects without Node.js work too.
 async function findSuggestedConfigPath(): Promise<URL> {
-	try {
-		const packageJsonPath = await findPackageJson();
-		const suggestedConfigPath = new URL(CONFIG_FILENAME, packageJsonPath);
-		return suggestedConfigPath;
-	} catch (error) {
-		if (error instanceof MissingPackageJson) {
-			throw new UnknownProjectRootError({ cause: error });
-		}
-		throw error;
-	}
-}
-
-export class UnknownProjectRootError extends Error {
-	name = "UnknownProjectRootError";
-	constructor(options?: ErrorOptions) {
-		super("Could not find your project root.", options);
-	}
+	const marker =
+		(await findUpward("package.json", { stop: [".git"] })) ?? (await findUpward(".git"));
+	return new URL(CONFIG_FILENAME, marker ?? appendTrailingSlash(pathToFileURL(process.cwd())));
 }
 
 export async function addRoute(pageType: DynamicCustomTypeModel): Promise<void> {
@@ -151,7 +139,7 @@ export async function deleteLegacySliceMachineConfig(): Promise<void> {
 
 async function findLegacySliceMachineConfigPath(): Promise<URL> {
 	const configPath = await findUpward(LEGACY_SLICE_MACHINE_CONFIG_FILENAME, {
-		stop: "package.json",
+		stop: PROJECT_ROOT_MARKERS,
 	});
 	if (!configPath) throw new MissingLegacySliceMachineConfigError();
 	return configPath;

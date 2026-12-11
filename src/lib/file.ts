@@ -10,10 +10,10 @@ import * as z from "zod/mini";
 import { appendTrailingSlash, getExtension } from "./url";
 
 // Searches the current directory and its ancestors. The search ends without a
-// result at a directory that contains `stop`.
+// result at a directory that contains one of `stop`.
 export async function findUpward(
 	name: string,
-	config: { stop?: string } = {},
+	config: { stop?: string[] } = {},
 ): Promise<URL | undefined> {
 	const { stop } = config;
 
@@ -25,8 +25,8 @@ export async function findUpward(
 			return path;
 		}
 
-		if (stop && (await exists(new URL(stop, dir)))) {
-			return;
+		for (const marker of stop ?? []) {
+			if (await exists(new URL(marker, dir))) return;
 		}
 
 		const parent = new URL("..", dir);

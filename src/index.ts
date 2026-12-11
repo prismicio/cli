@@ -67,7 +67,6 @@ import {
 	InvalidPrismicConfigError,
 	MissingPrismicConfigError,
 	getRepositoryName,
-	UnknownProjectRootError,
 } from "./project";
 import {
 	getFullCommand,
@@ -100,7 +99,6 @@ const KNOWN_ERRORS = [
 	MissingPrismicConfigError,
 	InvalidLegacySliceMachineConfigError,
 	MissingPackageJson,
-	UnknownProjectRootError,
 	NetworkError,
 	NotFoundRequestError,
 	UnauthorizedRequestError,
