@@ -26,6 +26,38 @@ it("generates setup files", { timeout: 30_000 }, async ({ expect, project, prism
 	await expect(project).toHaveFile("package-lock.json");
 });
 
+it("points the client at the project's host", async ({ expect, project, prismic, repo }) => {
+	await writeFile(
+		new URL("prismic.config.json", project),
+		JSON.stringify({ repositoryName: repo, host: "eu.prismic.io" }),
+	);
+
+	const { stderr, exitCode } = await prismic("gen", ["setup", "--no-install"], {
+		nodeOptions: { env: { PRISMIC_HOST: "" } },
+	});
+	expect(exitCode, stderr).toBe(0);
+	await expect(project).toHaveFile("prismicio.js", {
+		contains: "documentAPIEndpoint: `https://${repositoryName}.cdn.eu.prismic.io/api/v2/`,",
+	});
+});
+
+it("uses the login's host in a project without a host", async ({
+	expect,
+	project,
+	prismic,
+	login,
+}) => {
+	await login({ host: "eu.prismic.io" });
+
+	const { stderr, exitCode } = await prismic("gen", ["setup", "--no-install"], {
+		nodeOptions: { env: { PRISMIC_HOST: "" } },
+	});
+	expect(exitCode, stderr).toBe(0);
+	await expect(project).toHaveFile("prismicio.js", {
+		contains: "documentAPIEndpoint: `https://${repositoryName}.cdn.eu.prismic.io/api/v2/`,",
+	});
+});
+
 it(
 	"generates App Router files at the root when src/ also exists",
 	{ timeout: 30_000 },

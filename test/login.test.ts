@@ -1,4 +1,5 @@
 import { readFile, stat } from "node:fs/promises";
+import { fileURLToPath } from "node:url";
 
 import packageJson from "../package.json" with { type: "json" };
 import { approveLogin, captureOutput, it, waitForLoginPrompt } from "./it";
@@ -7,6 +8,20 @@ it("supports --help", async ({ expect, prismic }) => {
 	const { stdout, stderr, exitCode } = await prismic("login", ["--help"]);
 	expect(exitCode, stderr).toBe(0);
 	expect(stdout).toContain("prismic login [options]");
+});
+
+it("logs in to the host from --host", async ({ expect, home, prismic, login, auth0, host }) => {
+	const { email } = await login({ host: "example.com" });
+	const outsideProject = { nodeOptions: { cwd: fileURLToPath(home) } };
+
+	const proc = prismic("login", ["--host", host, "--no-browser"], outsideProject);
+	const output = captureOutput(proc);
+	await approveLogin(expect, output, auth0);
+	expect((await proc).exitCode, output()).toBe(0);
+
+	const { stdout, stderr, exitCode } = await prismic("whoami", [], outsideProject);
+	expect(exitCode, stderr).toBe(0);
+	expect(stdout).toContain(email);
 });
 
 it("logs in with a code, and saves the login for this user only", async ({

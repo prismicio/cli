@@ -128,6 +128,7 @@ async function main(): Promise<void> {
 			version,
 			help,
 			repo: repoValue = await getRepositoryName().catch(() => undefined),
+			host: hostValue,
 			"analytics-intent": legacyIntentValue,
 			"analytics-task-id": legacyTaskIdValue,
 			"user-intent": intentValue = legacyIntentValue,
@@ -138,6 +139,7 @@ async function main(): Promise<void> {
 			version: { type: "boolean", short: "v" },
 			help: { type: "boolean", short: "h" },
 			repo: { type: "string", short: "r" },
+			host: { type: "string" },
 			"user-intent": { type: "string" },
 			"task-id": { type: "string" },
 			"analytics-intent": { type: "string" },
@@ -151,6 +153,8 @@ async function main(): Promise<void> {
 		console.info(packageJson.version);
 		return;
 	}
+
+	if (typeof hostValue === "string") env.PRISMIC_HOST = hostValue;
 
 	// A value that isn't a domain, such as a list of names, can't be a
 	// repository, so analytics leave it out.
@@ -169,7 +173,8 @@ async function main(): Promise<void> {
 		const summary = env.PRISMIC_TOKEN ? {} : await readLoginSummary();
 		const loggedIn = Boolean(env.PRISMIC_TOKEN || summary.expiresAt);
 
-		const telemetryEnabled = env.PRISMIC_TELEMETRY_ENABLED ?? (await isTelemetryEnabled());
+		const telemetryEnabled =
+			env.PRISMIC_TELEMETRY_ENABLED ?? (host !== "eu.prismic.io" && (await isTelemetryEnabled()));
 		const sentryEnabled = env.PRISMIC_SENTRY_ENABLED ?? (telemetryEnabled && env.PROD);
 
 		if (sentryEnabled) {
