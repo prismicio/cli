@@ -6,7 +6,7 @@ import { readJsonFile, writeFileRecursive } from "./lib/file";
 const instructions = new Map<string, string>();
 
 const HEADER =
-	"The CLI changed only Prismic model files, not application code. Make these changes yourself, adapted to this project; the reference code is Next.js (App Router, TypeScript, Cache Components).";
+	"The CLI changed only Prismic model files, not application code. Make these changes yourself, adapted to this project; the reference code is Next.js (App Router, TypeScript, Cache Components). For other frameworks and languages, `prismic docs view integrate` explains each requirement without an SDK.";
 
 // Commands queue the code changes the agent must make. They are printed once,
 // after the command's own output, so a command that changes several models

@@ -12,7 +12,7 @@ export function setupReference(): string {
 	return `
 ## Integrate Prismic into the website
 
-Write each piece below. Keep the names in **Requirements** so later CLI output (slices, pages, types) still applies. Framework guides with idiomatic details: \`prismic docs view nextjs\`, \`prismic docs view nuxt\`, \`prismic docs view sveltekit\`. For other stacks, follow the requirements and translate the reference.
+Write each piece below. Keep the names in **Requirements** so later CLI output (slices, pages, types) still applies. Framework guides with idiomatic details: \`prismic docs view nextjs\`, \`prismic docs view nuxt\`, \`prismic docs view sveltekit\`. For any other framework, and for languages other than JavaScript, read \`prismic docs view integrate\` first: it explains each requirement without an SDK. Notes marked "Next.js only" apply only to the Next.js reference; skip them in other frameworks.
 
 ### 1. Install packages
 
@@ -65,10 +65,11 @@ export const components = {};
 ### 4. Previews
 
 Requirements:
-- A preview route (reference: \`GET /api/preview\`). Prismic opens it with \`token\` and \`documentId\` query parameters. It stores the token in the \`io.prismic.preview\` cookie, resolves the previewed document's URL with the route resolver, and redirects there.
-- An exit preview route (reference: \`GET /api/exit-preview\`). It deletes the cookie.
-- Pages fetch content with the preview ref from the cookie when it is set, and never cache previewed content as published content.
-- The Prismic toolbar script on every page: \`https://static.cdn.prismic.io/prismic.js?new=true&repo=<repositoryName>\`. It shows the preview bar and lets editors leave the preview.
+- A preview route (reference: \`GET /api/preview\`). Prismic opens it with \`token\` and \`documentId\` query parameters. It sets the \`io.prismic.preview\` cookie to the token (\`Path=/; SameSite=None; Secure\`, not \`HttpOnly\`, no expiry), resolves the URL with \`client.resolvePreviewURL({ previewToken, documentID, defaultURL: "/" })\`, and redirects there (307). If that throws (expired token), redirect to \`/\` instead of failing.
+- An exit preview route (reference: \`GET /api/exit-preview\`). It deletes the cookie (same \`Path\`, \`SameSite\`, and \`Secure\`) and answers 200 with \`Cache-Control: no-store\`.
+- Pages fetch content with the cookie's value as the ref (\`{ ref }\`) when it is set, and never cache previewed content as published content.
+- The Prismic toolbar script on every page: \`https://static.cdn.prismic.io/prismic.js?new=true&repo=<repositoryName>\`. It shows the preview bar and lets editors leave the preview. It fires \`prismicPreviewUpdate\` and \`prismicPreviewEnd\` on \`window\`, and reloads the page unless you call \`preventDefault()\`.
+- Details: \`prismic docs view integrate#previews\`.
 
 Reference:
 ${fence(
@@ -121,6 +122,7 @@ ${fence(
 
 Requirements:
 - A page (reference: \`/slice-simulator\`) that renders the slices Prismic sends it with the slice components map, so editors see slices while they model them.
+- Without an official integration, build it with \`@prismicio/simulator\` (\`SimulatorManager\` from \`@prismicio/simulator/kit\`) and \`lz-string\`. Protocol, required DOM classes, and a vanilla JavaScript client: \`prismic docs view integrate#slice-simulator\`.
 
 Reference:
 ${fence(
@@ -144,7 +146,7 @@ export default async function SliceSimulatorPage({ searchParams }: SliceSimulato
 	"app/slice-simulator/page.tsx",
 )}
 
-With Cache Components, the page reads \`searchParams\`, so give it a loading boundary:
+Next.js only: with Cache Components, the page reads \`searchParams\`, so give it a loading boundary:
 ${fence(
 	"tsx",
 	`
@@ -159,10 +161,10 @@ export default function Loading() {
 
 Requirements:
 - If the framework caches or statically builds pages, cache Prismic content for as long as possible and tag it with the documents it shows.
-- A webhook route (reference: \`POST /api/revalidate\`) that Prismic calls when content is published. It invalidates the cache of the changed documents, so published changes appear without a rebuild.
+- A server-rendered website with no data cache needs no webhook route. Otherwise, add a webhook route (reference: \`POST /api/revalidate\`) that Prismic calls when content is published. It invalidates the cache of the changed documents, so published changes appear without a rebuild.
 - Once the website is deployed, register the route: \`prismic webhook create https://<your-domain>/api/revalidate\`.
 
-Reference (pages tag their data with \`cacheTagPrismicPages()\`; see the page references the CLI prints for page types):
+Reference (Next.js only: pages tag their data with \`cacheTagPrismicPages()\`; see the page references the CLI prints for page types):
 ${fence(
 	"ts",
 	`
@@ -181,7 +183,7 @@ export async function POST(request: Request) {
 
 ### 7. Register the development URLs with Prismic
 
-Run these with the port the development server uses (Next.js: 3000) and the paths you chose:
+Run these with the dev server's port and the paths you chose (the reference uses Next.js's default, 3000):
 ${fence(
 	"sh",
 	`
@@ -628,10 +630,10 @@ export function pageReference(model: DynamicCustomTypeModel, routePath: string):
 
 Requirements:
 - Serve the type's documents at its route, \`${routePath}\` (from \`prismic.config.json\`; edit it there to change the URL, and keep the two in sync).
-- Fetch the document with the Prismic client, ${model.repeatable ? `by its UID (\`getByUID("${model.id}", uid)\`)` : `as a singleton (\`getSingle("${model.id}")\`)`}, with the preview ref when previewing. Answer 404 when it does not exist. (In the reference, the page reads the preview cookie and then streams, so an unknown ${model.repeatable ? "UID" : "page"} renders the not-found page with HTTP status 200. That is a known Cache Components limit.)
+- Fetch the document with the Prismic client, ${model.repeatable ? `by its UID (\`getByUID("${model.id}", uid)\`)` : `as a singleton (\`getSingle("${model.id}")\`)`}, with the preview ref when previewing. Answer 404 when it does not exist. (Next.js only: in the reference, the page reads the preview cookie and then streams, so an unknown ${model.repeatable ? "UID" : "page"} renders the not-found page with HTTP status 200. That is a known Cache Components limit.)
 - Render its slice zone with the slice components map, and its other fields.
 - If the framework caches or prebuilds pages: cache the content for as long as possible, tag it with the document so the webhook route can invalidate it, and don't cache previewed content.
-- Next.js generates the route types (\`PageProps\`) during \`next dev\` or \`next build\`. Run \`npx next typegen\` before \`tsc\`.
+- Next.js only: the route types (\`PageProps\`) are generated during \`next dev\` or \`next build\`. Run \`npx next typegen\` before \`tsc\`.
 
 Fields:
 ${fields}
