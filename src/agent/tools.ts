@@ -26,7 +26,7 @@ import {
 	setSimulatorUrl,
 } from "../lib/prismic/client";
 import { canonicalizeCustomType, canonicalizeSlice, getRemoteModels } from "../lib/prismic/models";
-import { schema } from "./schema";
+import { schema, typescript } from "./schema";
 
 type Args = Record<string, any>;
 type Context = { token: string; host: string; docsHost?: string };
@@ -215,11 +215,11 @@ export const tools: Tool[] = [
 	{
 		name: "model",
 		description:
-			"List, save (create or update), or delete the repository's slices and types, or get their JSON Schema (`schema`, for typed languages). `save` takes the full model JSON, as in `.prismic/slices/*.json` or `.prismic/types/*.json`. To add a slice to a page, save the slice, then save the type with the slice in its slice zone's `choices`.",
+			"List, save (create or update), or delete the repository's slices and types, or get their types: `types` as self-contained TypeScript, `schema` as JSON Schema for other typed languages. `save` takes the full model JSON, as in `.prismic/slices/*.json` or `.prismic/types/*.json`. To add a slice to a page, save the slice, then save the type with the slice in its slice zone's `choices`.",
 		inputSchema: object(
 			{
 				repository,
-				action: { type: "string", enum: ["list", "save", "delete", "schema"] },
+				action: { type: "string", enum: ["list", "save", "delete", "types", "schema"] },
 				kind: { type: "string", enum: ["slice", "type"], description: "With `save` and `delete`" },
 				model: { type: "object", description: "With `save`: the full model JSON" },
 				id: { type: "string", description: "With `delete`: the model's ID" },
@@ -231,6 +231,8 @@ export const tools: Tool[] = [
 			const remote = await getRemoteModels(config);
 			if (action === "list")
 				return modelFiles(remote).join("\n\n") || "The repository has no models.";
+			if (action === "types")
+				return `TypeScript types of the documents and slices, with no imports.\n\n${file("prismic.types.ts", typescript(schema(remote)))}`;
 			if (action === "schema")
 				return `JSON Schema of the documents and slices: generate types from it, or write equivalent ones.\n\n${file("prismic.schema.json", JSON.stringify(schema(remote)))}`;
 			const folder = kind === "slice" ? "slices" : "types";
@@ -238,7 +240,7 @@ export const tools: Tool[] = [
 			const all: { id: string; format?: string }[] =
 				kind === "slice" ? remote.slices : remote.customTypes;
 			const after =
-				"Then update the code (slice components and their map, page routes), regenerate types if the project has them, and verify again the items of step 4 the change touches.";
+				"Then update the code (slice components and their map, page routes), regenerate the types (`types` or `schema`) if the project has them, and verify again the items of step 4 the change touches.";
 			if (action === "delete") {
 				if (!all.some((m) => m.id === id)) return `No ${kind} \`${id}\` in the repository.`;
 				await bulkUpdateModels(
