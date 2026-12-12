@@ -104,6 +104,11 @@ function changes(spec: string): string {
 	const [stack = "", since = ""] = spec.split("@");
 	if (!stacks().includes(stack) || !/^[0-9a-f]{4,40}$/.test(since))
 		return `Pass \`changes/<stack>@<version>\`, like \`changes/next@1a2b3c4\`. Stacks: ${stacks().join(", ")}.`;
+	try {
+		git("merge-base", "--is-ancestor", since, "HEAD");
+	} catch {
+		return `\`${since}\` isn't a version of the recommendations (the current one is \`${version(stack)}\`). Compare the project with \`setup\`'s reference for ${stack} instead.`;
+	}
 	const log = git(
 		"log",
 		"--reverse",
