@@ -3,6 +3,8 @@ import { createHash } from "node:crypto";
 import type { DynamicCustomTypeModel, SharedSliceModel } from "@prismicio/types-internal";
 import * as z from "zod/mini";
 
+import { env } from "../../env";
+import { CommandError } from "../command";
 import { BadRequestError, request, UnknownRequestError, type RequestOptions } from "../request";
 import { appendTrailingSlash, isSubdomain } from "../url";
 
@@ -28,6 +30,12 @@ export async function validateToken(
 		headers: token ? { Authorization: `Bearer ${token}` } : undefined,
 		schema: SessionSchema,
 	});
+}
+
+// Obelix pull request stages serve every service under a path prefix.
+export function getApiInternalUrl(host: string, service = ""): URL {
+	const stage = env.PRISMIC_STAGE ? `${env.PRISMIC_STAGE}/` : "";
+	return new URL(`https://api.internal.${host}/${stage}${service}`);
 }
 
 function getAuthServiceUrl(host: string): URL {
@@ -117,7 +125,7 @@ export async function getUserRepositories(
 }
 
 function getUserServiceUrl(host: string): URL {
-	return new URL(`https://api.internal.${host}/`);
+	return getApiInternalUrl(host);
 }
 
 const RepositorySchema = z.object({
@@ -194,8 +202,31 @@ export async function toggleOnboardingStep(
 	});
 }
 
+export async function createRepository(
+	config: Config & { empty?: boolean; agent: string | undefined },
+): Promise<string> {
+	const { empty, agent } = config;
+	const { repository } = await request(getRepositoryServiceUrl(config.host), {
+		method: "POST",
+		json: { empty, app: "cli", agent },
+		headers: { Authorization: `Bearer ${await config.getToken()}` },
+		onUnauthorized: config.onUnauthorized,
+		schema: z.object({ repository: z.string() }),
+		unknownErrorMessage:
+			"Failed to create repository. It may exist anyway, so run `prismic repo list` to check.",
+	}).catch((error) => {
+		// Prismic refused to create the repository, so nothing exists. The message says why.
+		if (error instanceof BadRequestError) {
+			const body = z.safeParse(z.object({ message: z.string() }), error.body);
+			if (body.success) throw new CommandError(body.data.message);
+		}
+		throw error;
+	});
+	return repository;
+}
+
 function getRepositoryServiceUrl(host: string): URL {
-	return new URL(`https://api.internal.${host}/repository/`);
+	return getApiInternalUrl(host, "repository/");
 }
 
 export type CustomTypesConfig = RepositoryConfig & { releaseId?: string };
@@ -339,7 +370,7 @@ export class UnsupportedFileTypeError extends Error {
 }
 
 function getScreenshotServiceUrl(host: string): URL {
-	return new URL(`https://api.internal.${host}/screenshot/`);
+	return getApiInternalUrl(host, "screenshot/");
 }
 
 const LocaleSchema = z.object({
@@ -400,7 +431,7 @@ export async function deleteLocale(code: string, config: RepositoryConfig): Prom
 }
 
 function getLocaleServiceUrl(host: string): URL {
-	return new URL(`https://api.internal.${host}/locale/`);
+	return getApiInternalUrl(host, "locale/");
 }
 
 const PreviewSchema = z.object({
@@ -878,45 +909,6 @@ export class InvalidRepositoryDomainError extends Error {
 	}
 }
 
-export async function checkIsDomainAvailable(
-	config: Config & { domain: string },
-): Promise<boolean> {
-	const url = new URL(
-		`app/dashboard/repositories/${encodeURIComponent(config.domain)}/exists`,
-		getDashboardUrl(config.host),
-	);
-	return request(url, {
-		headers: { Authorization: `Bearer ${await config.getToken()}` },
-		onUnauthorized: config.onUnauthorized,
-		schema: z.boolean(),
-	});
-}
-
-export async function createRepository(
-	config: Config & {
-		domain: string;
-		name: string;
-		framework: string;
-		agent: string | undefined;
-	},
-): Promise<void> {
-	const { domain, name, framework, agent, host } = config;
-	const url = new URL("app/dashboard/repositories", getDashboardUrl(host));
-	url.searchParams.set("app", "cli");
-	if (agent) url.searchParams.set("agent", agent);
-	await request(url, {
-		method: "POST",
-		json: { domain, name, framework, plan: "personal" },
-		headers: { Authorization: `Bearer ${await config.getToken()}` },
-		onUnauthorized: config.onUnauthorized,
-		unknownErrorMessage: "Failed to create repository",
-	});
-}
-
-function getDashboardUrl(host: string): URL {
-	return new URL(`https://${host}/`);
-}
-
 const McpToolSchema = z.looseObject({
 	name: z.string(),
 	description: z.optional(z.string()),
@@ -1003,7 +995,8 @@ export class McpError extends Error {
 }
 
 function getMcpServiceUrl(host: string): URL {
-	return new URL(`https://mcp.${host}/mcp`);
+	const subdomain = env.PRISMIC_STAGE ? `${env.PRISMIC_STAGE}-mcp` : "mcp";
+	return new URL(`https://${subdomain}.${host}/mcp`);
 }
 
 // Documentation is only published at prismic.io; the host option exists for

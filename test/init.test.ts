@@ -1,4 +1,5 @@
 import { access, mkdir, readFile, rm, writeFile } from "node:fs/promises";
+import { fileURLToPath } from "node:url";
 
 import { describe } from "vitest";
 
@@ -81,18 +82,109 @@ it("creates a repo if --repo is not provided and no legacy config exists", async
 	expect(exitCode, stderr).toBe(0);
 	expect(stdout).toContain("Created repository:");
 	expect(stdout).toContain("Initialized Prismic for repository");
+	expect(stdout).toContain(`open https://${name}.${host}/builder`);
 
 	const configRaw = await readFile(new URL("prismic.config.json", project), "utf-8");
 	const config = JSON.parse(configRaw);
 	expect(config.repositoryName).toBe(name);
 
+	// The repository is seeded, so the starter's models are pulled.
+	await expect(readLocalCustomType(project, "page")).resolves.toMatchObject({ id: "page" });
+
 	const repository = await getRepository({ repo: name, token, host });
 	expect(repository.simulatorUrl).toBe("http://localhost:3000/slice-simulator");
 
 	const previews = await getPreviews({ repo: name, token, host });
-	const dev = previews.find((p) => p.url === "http://localhost:3000/api/preview");
-	expect(dev?.label).toBe("Development");
+	expect(previews.map((p) => p.url)).toEqual(["http://localhost:3000/api/preview"]);
 }, 60_000);
+
+it("creates an empty repo with --empty", async ({
+	expect,
+	project,
+	prismic,
+	token,
+	host,
+	password,
+	onTestFinished,
+}) => {
+	await rm(new URL("prismic.config.json", project));
+	const { stderr, exitCode, stdout } = await prismic("init", ["--empty", "--no-setup"]);
+	const name = stdout.match(/^Created repository: ([a-z0-9-]+)$/m)?.[1];
+	if (!name) throw new Error(`Could not find created repository name in output:\n${stdout}`);
+	onTestFinished(() => deleteRepository(name, { token, password, host }));
+
+	expect(exitCode, stderr).toBe(0);
+	expect(stdout).toContain("Run `prismic type create <name>` to create a content type.");
+	await expect(getCustomTypes({ repo: name, token, host })).resolves.toEqual([]);
+
+	const previews = await getPreviews({ repo: name, token, host });
+	expect(previews.map((p) => p.url)).toEqual(["http://localhost:3000/api/preview"]);
+}, 60_000);
+
+it("downloads the starter project in an empty folder", async ({
+	expect,
+	home,
+	prismic,
+	token,
+	host,
+	password,
+	onTestFinished,
+}) => {
+	const folder = new URL("empty/", home);
+	await mkdir(folder);
+	const { stderr, exitCode, stdout } = await prismic("init", ["--no-setup"], {
+		nodeOptions: { cwd: fileURLToPath(folder) },
+	});
+	const name = stdout.match(/^Created repository: ([a-z0-9-]+)$/m)?.[1];
+	if (name) onTestFinished(() => deleteRepository(name, { token, password, host }));
+	expect(exitCode, stderr).toBe(0);
+	expect(stdout).toContain(`open https://${name}.${host}/builder`);
+
+	const packageJson = JSON.parse(await readFile(new URL("package.json", folder), "utf-8"));
+	expect(packageJson.dependencies).toHaveProperty("next");
+
+	const config = JSON.parse(await readFile(new URL("prismic.config.json", folder), "utf-8"));
+	expect(config.repositoryName).toBe(name);
+	await expect(readLocalCustomType(folder, "page")).resolves.toMatchObject({ id: "page" });
+}, 120_000);
+
+it("fails in an empty folder when the repository has no starter", async ({
+	expect,
+	home,
+	prismic,
+	repo,
+}) => {
+	const folder = new URL("empty/", home);
+	await mkdir(folder);
+	const { stderr, exitCode } = await prismic("init", ["--repo", repo, "--no-setup"], {
+		nodeOptions: { cwd: fileURLToPath(folder) },
+	});
+	expect(exitCode).toBe(1);
+	expect(stderr).toContain(`Repository "${repo}" has no starter to download`);
+});
+
+it("does not download an Instant Start starter in an empty folder", async ({
+	expect,
+	home,
+	prismic,
+	token,
+	host,
+	password,
+}) => {
+	const repo = await createInstantStartRepository({ token, host });
+	try {
+		const folder = new URL("empty/", home);
+		await mkdir(folder);
+		const { stderr, exitCode } = await prismic("init", ["--repo", repo, "--no-setup"], {
+			nodeOptions: { cwd: fileURLToPath(folder) },
+		});
+		expect(exitCode).toBe(1);
+		expect(stderr).toContain("No supported framework found");
+		await expect(access(new URL("package.json", folder))).rejects.toThrow();
+	} finally {
+		await deleteRepository(repo, { token, password, host });
+	}
+}, 120_000);
 
 it("creates a repo with a display name from --repo-name", async ({
 	expect,

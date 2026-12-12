@@ -29,7 +29,13 @@ import {
 import { openBrowser } from "./lib/browser";
 import { CommandError } from "./lib/command";
 import { type Lock, LockTimeoutError } from "./lib/lock";
-import { createGuest, getUserProfile, isGuestClaimed, validateToken } from "./lib/prismic/client";
+import {
+	createGuest,
+	getApiInternalUrl,
+	getUserProfile,
+	isGuestClaimed,
+	validateToken,
+} from "./lib/prismic/client";
 import { ForbiddenRequestError, UnauthorizedRequestError } from "./lib/request";
 import { dedent } from "./lib/string";
 import { appendTrailingSlash } from "./lib/url";
@@ -447,7 +453,7 @@ export function getApiUrl(host: string): URL {
 	if (process.env.PROD === "false" && env.PRISMIC_AUTH0_DOMAIN) {
 		return new URL(appendTrailingSlash(env.PRISMIC_AUTH0_DOMAIN));
 	}
-	return new URL(`https://api.internal.${host}/`);
+	return getApiInternalUrl(host);
 }
 
 // Native client IDs are public.
