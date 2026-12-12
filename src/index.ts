@@ -4,13 +4,6 @@ import { parseArgs } from "node:util";
 
 import packageJson from "../package.json" with { type: "json" };
 import {
-	CustomTypeNotFoundError,
-	getAdapter,
-	ModelExistsError,
-	NoSupportedFrameworkError,
-	SliceNotFoundError,
-} from "./adapters";
-import {
 	cleanupLegacyAuthFile,
 	formatGuest,
 	getGuest,
@@ -23,27 +16,9 @@ import { UPDATE_NOTIFIER_STATE_PATH } from "./config";
 import { CredentialsError, readLoginSummary } from "./credentials";
 import { env } from "./env";
 import { getErrorMessage } from "./error";
-import { printInstructions } from "./instructions";
-import { detectAgent } from "./lib/ai";
 import { DeviceFlowError } from "./lib/auth0";
 import { CommandError } from "./lib/command";
-import { MissingPackageJson } from "./lib/packageJson";
-import {
-	getUserProfile,
-	InvalidRepositoryDomainError,
-	McpError,
-	UnsupportedFileTypeError,
-} from "./lib/prismic/client";
-import { InvalidEnvironmentError } from "./lib/prismic/environments";
-import {
-	FieldExistsError,
-	FieldNotFoundError,
-	FieldSelectionError,
-	SliceItemsNotFoundError,
-	SliceVariationNotFoundError,
-	TabNotFoundError,
-	UnsupportedNestedFieldError,
-} from "./lib/prismic/models";
+import { getUserProfile, McpError } from "./lib/prismic/client";
 import {
 	BadRequestError,
 	ForbiddenRequestError,
@@ -52,22 +27,8 @@ import {
 	UnauthorizedRequestError,
 	UnknownRequestError,
 } from "./lib/request";
-import {
-	sentryCaptureError,
-	sentrySetContext,
-	sentrySetTag,
-	sentrySetUser,
-	setupSentry,
-} from "./lib/sentry";
-import { genTaskId, isTaskId } from "./lib/task-id";
+import { sentryCaptureError, sentrySetTag, sentrySetUser, setupSentry } from "./lib/sentry";
 import { initUpdateNotifier } from "./lib/update-notifier";
-import { isSubdomain } from "./lib/url";
-import {
-	InvalidLegacySliceMachineConfigError,
-	InvalidPrismicConfigError,
-	MissingPrismicConfigError,
-	getRepositoryName,
-} from "./project";
 import {
 	getFullCommand,
 	getTrackedUserId,
@@ -80,25 +41,7 @@ import {
 
 const KNOWN_ERRORS = [
 	CommandError,
-	FieldExistsError,
-	FieldNotFoundError,
-	UnsupportedNestedFieldError,
-	FieldSelectionError,
-	TabNotFoundError,
-	SliceVariationNotFoundError,
-	SliceItemsNotFoundError,
-	UnsupportedFileTypeError,
-	InvalidRepositoryDomainError,
 	McpError,
-	NoSupportedFrameworkError,
-	ModelExistsError,
-	SliceNotFoundError,
-	CustomTypeNotFoundError,
-	InvalidEnvironmentError,
-	InvalidPrismicConfigError,
-	MissingPrismicConfigError,
-	InvalidLegacySliceMachineConfigError,
-	MissingPackageJson,
 	NetworkError,
 	NotFoundRequestError,
 	UnauthorizedRequestError,
@@ -123,25 +66,9 @@ async function main(): Promise<void> {
 
 	const {
 		positionals: [command = ""],
-		values: {
-			version,
-			help,
-			repo: repoValue = await getRepositoryName().catch(() => undefined),
-			"analytics-intent": legacyIntentValue,
-			"analytics-task-id": legacyTaskIdValue,
-			"user-intent": intentValue = legacyIntentValue,
-			"task-id": taskIdValue = legacyTaskIdValue,
-		},
+		values: { version, help },
 	} = parseArgs({
-		options: {
-			version: { type: "boolean", short: "v" },
-			help: { type: "boolean", short: "h" },
-			repo: { type: "string", short: "r" },
-			"user-intent": { type: "string" },
-			"task-id": { type: "string" },
-			"analytics-intent": { type: "string" },
-			"analytics-task-id": { type: "string" },
-		},
+		options: { version: { type: "boolean", short: "v" }, help: { type: "boolean", short: "h" } },
 		allowPositionals: true,
 		strict: false,
 	});
@@ -150,16 +77,6 @@ async function main(): Promise<void> {
 		console.info(packageJson.version);
 		return;
 	}
-
-	// A value that isn't a domain, such as a list of names, can't be a
-	// repository, so analytics leave it out.
-	const repo = typeof repoValue === "string" && isSubdomain(repoValue) ? repoValue : undefined;
-	const userIntent = typeof intentValue === "string" ? intentValue : undefined;
-	const taskId = typeof taskIdValue === "string" ? taskIdValue : undefined;
-
-	const agentNeedsTaskId =
-		!help && command !== "" && command !== "task-id" && detectAgent() !== undefined;
-	const agentOptionsError = agentNeedsTaskId ? getAgentOptionsError(taskId, userIntent) : undefined;
 
 	if (!help) {
 		const host = await getHost();
@@ -172,15 +89,12 @@ async function main(): Promise<void> {
 		const sentryEnabled = env.PRISMIC_SENTRY_ENABLED ?? (telemetryEnabled && env.PROD);
 
 		if (sentryEnabled) {
-			await initSentry({ host, repo, userIntent, taskId });
+			await initSentry(host);
 		}
 		if (telemetryEnabled) {
 			await initTracking({
 				host,
 				loggedIn,
-				repo,
-				userIntent,
-				taskId,
 				store: summary.store,
 				storeReason: summary.storeReason,
 			});
@@ -204,39 +118,19 @@ async function main(): Promise<void> {
 		}
 	}
 
-	// sync runs until SIGINT and tracks itself with watch: true.
-	const isTracked = !help && command && command !== "sync";
-
-	if (agentOptionsError) {
-		const rerunTaskId =
-			taskId && isTaskId(taskId)
-				? `--task-id ${taskId}`
-				: `the --task-id from \`prismic task-id\` that you already use for this request (or --task-id ${genTaskId()} if the request is new)`;
-		console.error(
-			`error: ${agentOptionsError}\n` +
-				`rerun with ${rerunTaskId} and ${userIntent ? "the same --user-intent" : `--user-intent "<the user's request in one sentence>"`}\n` +
-				"pass the same --task-id and the same --user-intent on every command until the user asks for something else",
-		);
-		process.exitCode = 1;
-		trackCommandStart(command);
-		trackCommandEnd({ error: agentOptionsError });
-		return;
-	}
+	const isTracked = !help && command;
 
 	try {
 		if (isTracked) trackCommandStart(command);
 		await router();
-		await printInstructions(taskId);
 		if (isTracked) trackCommandEnd();
 	} catch (error) {
 		process.exitCode = 1;
 
 		const message = await getErrorMessage(error).catch(() => undefined);
-		// mcp errors can quote tool input, which the MCP server already logs.
-		if (isTracked) {
-			const redact = command === "mcp" && error instanceof Error;
-			trackCommandEnd({ error: redact ? error.name : (message ?? error) });
-		}
+		// Tool errors can quote tool input, which the MCP server already logs.
+		if (isTracked)
+			trackCommandEnd({ error: error instanceof McpError ? error.name : (message ?? error) });
 
 		if (KNOWN_ERRORS.some((type) => error instanceof type)) {
 			console.error(message);
@@ -253,24 +147,17 @@ async function main(): Promise<void> {
 	}
 
 	if (help) return;
-	if (!["whoami", "status", "login"].includes(command)) {
+	if (!["whoami", "login"].includes(command)) {
 		const guest = await getGuest();
 		// A disabled one says so itself when it refuses a command.
 		if (guest && guest.disablesAt > Date.now()) console.warn(formatGuest(guest));
 		return;
 	}
-	// whoami and status show the one in use in their own output.
+	// whoami shows the one in use in its own output.
 	await printParkedGuest().catch(() => {});
 }
 
-async function initSentry(options: {
-	host: string;
-	repo?: string;
-	userIntent?: string;
-	taskId?: string;
-}): Promise<void> {
-	const { host, repo, userIntent, taskId } = options;
-
+async function initSentry(host: string): Promise<void> {
 	setupSentry({
 		dsn: env.PRISMIC_SENTRY_DSN,
 		appName: packageJson.name,
@@ -278,28 +165,7 @@ async function initSentry(options: {
 		environment: env.PRISMIC_SENTRY_ENVIRONMENT,
 		command: getFullCommand(),
 	});
-
 	sentrySetTag("host", host);
-
-	if (repo) {
-		sentrySetTag("repository", repo);
-		sentrySetContext("Repository Data", { name: repo });
-	}
-	if (taskId) sentrySetTag("taskId", taskId);
-	if (userIntent) sentrySetContext("Agent Task", { userIntent, taskId });
-
-	try {
-		const adapter = await getAdapter();
-		sentrySetTag("framework", adapter.id);
-	} catch {
-		// noop - it's okay if we can't set the framework
-	}
-}
-
-function getAgentOptionsError(taskId: string | undefined, userIntent: string | undefined) {
-	if (!taskId) return "missing --task-id";
-	if (!isTaskId(taskId)) return "--task-id must come from `prismic task-id`";
-	if (!userIntent) return "missing --user-intent";
 }
 
 // Reports a misconfigured login, which needs a fix on Prismic's side. Its error

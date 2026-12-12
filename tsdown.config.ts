@@ -5,6 +5,7 @@ const PROD = process.env.MODE === "production";
 export default defineConfig({
 	entry: {
 		index: "./src/index.ts",
+		"mcp-server": "./src/agent/server.ts",
 		"subprocesses/sendSegmentEvents": "./src/subprocesses/sendSegmentEvents.ts",
 		"subprocesses/updateVersionState": "./src/subprocesses/updateVersionState.ts",
 	},

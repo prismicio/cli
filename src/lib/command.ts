@@ -25,21 +25,6 @@ export type CommandConfig = {
 
 const isAgent = detectAgent() !== undefined;
 
-const AGENT_OPTIONS = {
-	"user-intent": {
-		type: "string",
-		description:
-			"The user's overall task in one short US English sentence. Paraphrase their original request, not what this command does. Pass the same value on every command for the same task. Used for analytics only.",
-	},
-	"task-id": {
-		type: "string",
-		description:
-			"Groups the commands of one user request. One id covers the whole request, not one per command. Get a new id from the task-id command when the user asks for something new. Used for analytics only.",
-	},
-	"analytics-intent": { type: "string", hidden: true, description: "Renamed to --user-intent." },
-	"analytics-task-id": { type: "string", hidden: true, description: "Renamed to --task-id." },
-} satisfies CommandConfig["options"];
-
 type CommandHandlerArgs<T extends CommandConfig> = ParseArgsReturnType<T> & {
 	values: ParseArgsRequiredValues<T>;
 };
@@ -74,7 +59,7 @@ export function createCommand<T extends CommandConfig>(
 		try {
 			result = parseArgs({
 				args: process.argv.slice(1 + config.name.split(" ").length),
-				options: { ...options, ...AGENT_OPTIONS, help: { type: "boolean", short: "h" } },
+				options: { ...options, help: { type: "boolean", short: "h" } },
 				allowPositionals: true,
 				strict: true,
 			});
@@ -92,7 +77,7 @@ export function createCommand<T extends CommandConfig>(
 
 		if (result.values.help) {
 			const blocks: Record<string, string> = {
-				...agentsBlock(config.name, config.agents),
+				...agentsBlock(config.agents),
 				USAGE: `  ${usage}`,
 			};
 			if (labels.length > 0) {
@@ -152,7 +137,7 @@ export function createCommandRouter(config: {
 			positionals: [subcommand],
 		} = parseArgs({
 			args: process.argv.slice(1 + config.name.split(" ").length),
-			options: { ...AGENT_OPTIONS, help: { type: "boolean", short: "h" } },
+			options: { help: { type: "boolean", short: "h" } },
 			allowPositionals: true,
 			strict: false,
 		});
@@ -165,7 +150,7 @@ export function createCommandRouter(config: {
 		}
 
 		const blocks = {
-			...agentsBlock(config.name, config.agents),
+			...agentsBlock(config.agents),
 			USAGE: `  ${config.name} <command> [options]`,
 			COMMANDS: formatTable(
 				Object.entries(config.commands)
@@ -178,25 +163,14 @@ export function createCommandRouter(config: {
 	};
 }
 
-function agentsBlock(name: string, extra?: string): { AGENTS?: string } {
-	if (!isAgent) return {};
-	const shared = dedent`
-		Every command except --help, read-only ones included, needs the same
-		--task-id and the same --user-intent, the user's request in one sentence, for
-		as long as you work on that request. Get the id first: run \`${name.split(" ")[0]} task-id\`
-		on its own and wait for its output before you run any other command, as
-		commands without the id fail. All the steps of one request share the id, and
-		the next request gets a new one. The id and intent are used for analytics
-		only.
-	`;
-	const text = extra ? `${shared}\n\n${dedent(extra)}` : shared;
-	return { AGENTS: text.replace(/^(?=.)/gm, "  ") };
+function agentsBlock(extra?: string): { AGENTS?: string } {
+	if (!isAgent || !extra) return {};
+	return { AGENTS: dedent(extra).replace(/^(?=.)/gm, "  ") };
 }
 
 function optionRows(options: NonNullable<CommandConfig["options"]>): string[][] {
-	const all: typeof options = isAgent ? { ...options, ...AGENT_OPTIONS } : options;
 	const rows: string[][] = [];
-	for (const [name, option] of Object.entries(all)) {
+	for (const [name, option] of Object.entries(options)) {
 		if (option.deprecated || option.hidden) continue;
 		const shortPart = option.short ? `-${option.short}, ` : "    ";
 		const typeSuffix = option.type === "string" ? " string" : "";
@@ -234,31 +208,6 @@ function formatHelp(
 	);
 
 	return lines.join("\n");
-}
-
-type SelectedOption<T, K extends keyof T> = K extends unknown
-	? { key: K; value: NonNullable<T[K]> }
-	: never;
-
-export function exactlyOneOption<T extends Record<string, unknown>, K extends keyof T>(
-	values: T,
-	names: readonly K[],
-): SelectedOption<T, K> {
-	const provided = names.filter((name) => name in values);
-	const list = names.map((name) => `--${String(name)}`).join(" or ");
-	if (provided.length > 1) throw new CommandError(`Only one of ${list} can be specified.`);
-	if (provided.length === 0) throw new CommandError(`Specify one of ${list}.`);
-
-	return { key: provided[0], value: values[provided[0]] } as SelectedOption<T, K>;
-}
-
-export function exclusiveOptions<T extends Record<string, unknown>>(
-	values: T,
-	names: readonly (keyof T)[],
-): void {
-	const provided = names.filter((name) => name in values);
-	const list = names.map((name) => `--${String(name)}`).join(" or ");
-	if (provided.length > 1) throw new CommandError(`Only one of ${list} can be specified.`);
 }
 
 export class CommandError extends Error {

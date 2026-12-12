@@ -14,9 +14,8 @@ const Env = z.object({
 	PRISMIC_HOST: z.optional(z.string()),
 	PRISMIC_TOKEN: z.optional(z.string()),
 	PRISMIC_DOCS_HOST: z.optional(z.string()),
+	PRISMIC_MCP_URL: z.optional(z.url()),
 	PRISMIC_CONFIG_DIR: z.optional(z.string()),
-	PRISMIC_TYPE_BUILDER_ENABLED: z.optional(z.stringbool()),
-	PRISMIC_SYNC_POLL_MS: z.optional(z.coerce.number().check(z.gte(100))),
 	// Only tests set these. Code reads them behind a literal `process.env.PROD`
 	// check, which production builds drop, and a bad value reads as unset.
 	PRISMIC_AUTH0_DOMAIN: z.optional(z.string()),

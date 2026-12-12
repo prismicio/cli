@@ -27,13 +27,18 @@ violations as findings even when the code works correctly.
 Root files are cross-cutting concerns shared by many commands, one flat file
 per concern. These files may know about Prismic and the CLI.
 
+## `src/agent/`
+
+The tools agents use to integrate Prismic: `setup`, `model`, `docs`,
+`settings`, `draft`, in `tools.ts`. `server.ts` serves them as a stateless MCP
+server (`node dist/mcp-server.mjs`, with `PRISMIC_AGENTS_DIR` set to the docs
+repository's `agents/` folder). `schema.ts` makes the JSON Schema of a
+repository's models.
+
 ## `src/commands/`
 
-One file per CLI command, flat. The filename is the full command path with
-dashes: `repo-create.ts` handles `prismic repo create`. Parent commands are
-routers only, with no logic. Leaf command files own the user experience:
-options, output, and orchestration of everything else. Logic stays in the
-command file unless another command needs it.
+One file per CLI command, flat: `login`, `logout`, `whoami`, and `tool.ts`,
+which runs each tool through the MCP server and prints its text unchanged.
 
 ## `src/lib/`
 
@@ -51,13 +56,6 @@ Prismic-domain logic shared by multiple commands. Still application-unaware.
 Every request to a Prismic backend service, in one file grouped by service.
 Network calls only: build the request, validate the response, return typed
 data. No orchestration, no business decisions, no console output.
-
-## `src/adapters/`
-
-Framework-specific integrations. One file per framework, with a sibling
-`*.templates.ts` file for generated file content. When an older framework major
-needs different generated code, it gets its own adapter that extends the current
-one, such as `sveltekit2.ts`. Delete it when support for that major ends.
 
 ## `src/subprocesses/`
 

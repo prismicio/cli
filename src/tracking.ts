@@ -96,17 +96,6 @@ export function getTrackedUserId(): string | undefined {
 	return usesStoredUser ? ids?.userId : undefined;
 }
 
-export function getAnalyticsHeaders(): Record<string, string> {
-	if (!ids) return {};
-
-	const userId = getTrackedUserId();
-
-	return {
-		"Prismic-Anonymous-Id": ids.anonymousId,
-		...(userId ? { "Prismic-User-Id": userId } : {}),
-	};
-}
-
 export async function forgetTrackedUser(): Promise<void> {
 	forgotUser = true;
 

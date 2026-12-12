@@ -9,7 +9,7 @@ export type RequestOptions<T = unknown> = Omit<RequestInit, "body"> & {
 	onUnauthorized?: UnauthorizedHandler;
 } & ({ body?: BodyInit | null; json?: never } | { body?: never; json?: unknown });
 
-export type UnauthorizedHandler = <T>(
+type UnauthorizedHandler = <T>(
 	retry: (init?: Pick<RequestInit, "headers">) => Promise<T>,
 	sent: Headers,
 ) => Promise<T | undefined>;

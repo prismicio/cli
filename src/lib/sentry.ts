@@ -37,10 +37,6 @@ export function sentrySetTag(key: string, value: string): void {
 	scope.tags[key] = value;
 }
 
-export function sentrySetContext(key: string, value: Record<string, unknown>): void {
-	scope.contexts[key] = value;
-}
-
 export function sentrySetUser(user: { id: string }): void {
 	scope.user = user;
 }

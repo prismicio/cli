@@ -205,7 +205,7 @@ async function isTokenRejected(token: string | undefined): Promise<boolean> {
 	}
 }
 
-export async function reauthenticate(
+async function reauthenticate(
 	options: { browser?: boolean; guest?: boolean } = {},
 ): Promise<string> {
 	const token =
@@ -442,7 +442,7 @@ async function startGuest(): Promise<string | undefined> {
 	return getToken();
 }
 
-export function getApiUrl(host: string): URL {
+function getApiUrl(host: string): URL {
 	// Tests' fake Auth0 server also serves these routes.
 	if (process.env.PROD === "false" && env.PRISMIC_AUTH0_DOMAIN) {
 		return new URL(appendTrailingSlash(env.PRISMIC_AUTH0_DOMAIN));

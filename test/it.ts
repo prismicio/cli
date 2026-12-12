@@ -1,9 +1,8 @@
-import { mkdir, mkdtemp, readdir, readFile, rm, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { delimiter, join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 
-import type { DynamicCustomTypeModel, SharedSliceModel } from "@prismicio/types-internal";
 import type { Result } from "tinyexec";
 import { x } from "tinyexec";
 import type { ExpectStatic } from "vitest";
@@ -222,10 +221,8 @@ export const it = test.extend<Fixtures>({
 						AI_AGENT: "",
 						PRISMIC_AUTH0_DOMAIN: auth0.auth0Domain,
 						PRISMIC_AUTH0_CLIENT_ID: auth0.clientId,
-						PRISMIC_TYPE_BUILDER_ENABLED: "true",
 						PRISMIC_SENTRY_ENABLED: "false",
 						PRISMIC_TELEMETRY_ENABLED: "false",
-						PRISMIC_SYNC_POLL_MS: "500",
 						NO_UPDATE_NOTIFIER: "1",
 						PRISMIC_CONFIG_DIR: fileURLToPath(configDir),
 						...options?.nodeOptions?.env,
@@ -257,22 +254,6 @@ export const it = test.extend<Fixtures>({
 	},
 });
 
-export async function useSvelteKit(project: URL, kitVersion = "latest"): Promise<void> {
-	await rm(new URL("node_modules/next/", project), { recursive: true, force: true });
-	await rm(new URL("app/", project), { recursive: true, force: true });
-	await writeFile(
-		new URL("package.json", project),
-		JSON.stringify({ dependencies: { "@sveltejs/kit": kitVersion, svelte: "latest" } }),
-	);
-}
-
-// Makes the package manager install fail by shadowing npm in node_modules/.bin.
-export async function failInstall(project: URL): Promise<void> {
-	const bin = new URL("node_modules/.bin/", project);
-	await writeFile(new URL("npm", bin), "#!/bin/sh\nexit 1\n", { mode: 0o755 });
-	await writeFile(new URL("npm.cmd", bin), "@exit /b 1\r\n");
-}
-
 // tinyexec's own result can miss output that this collects.
 export function captureOutput(proc: Result, options: { stderr?: boolean } = {}): () => string {
 	const { stderr = true } = options;
@@ -296,123 +277,6 @@ export async function approveLogin(
 ): Promise<void> {
 	await waitForLoginPrompt(expect, output);
 	auth0.approve();
-}
-
-export function buildCustomType(
-	overrides?: Partial<DynamicCustomTypeModel>,
-): DynamicCustomTypeModel {
-	const id = crypto.randomUUID().split("-")[0];
-	return {
-		id: `type-T${id}`,
-		label: `TypeT${id}`,
-		repeatable: true,
-		status: true,
-		format: "custom",
-		json: { Main: {} },
-		...overrides,
-	};
-}
-
-/** A type whose "body" slice zone holds a Slice, a Group, and a field legacy slice. */
-export function buildLegacyCustomType(): DynamicCustomTypeModel {
-	return buildCustomType({
-		json: {
-			Main: {
-				body: {
-					type: "Slices",
-					config: {
-						choices: {
-							hero: {
-								type: "Slice",
-								fieldset: "Hero",
-								"non-repeat": {
-									title: { type: "StructuredText", config: { label: "Title", single: "heading1" } },
-								},
-								repeat: { label: { type: "Text", config: { label: "Label" } } },
-							},
-							gallery: {
-								type: "Group",
-								fieldset: "Gallery",
-								config: { fields: { caption: { type: "Text", config: { label: "Caption" } } } },
-							},
-							quote: { type: "Text", config: { label: "Quote" } },
-						},
-					},
-				},
-			},
-		},
-	});
-}
-
-export function buildSlice(overrides?: Partial<SharedSliceModel>): SharedSliceModel {
-	const id = crypto.randomUUID().split("-")[0];
-	return {
-		id: `slice-S${id}`,
-		type: "SharedSlice",
-		name: `SliceS${id}`,
-		variations: [
-			{
-				id: "default",
-				name: "Default",
-				docURL: "",
-				version: "initial",
-				description: "Default",
-				imageUrl: "",
-				primary: {},
-			},
-		],
-		...overrides,
-	};
-}
-
-export async function writeLocalCustomType(
-	project: URL,
-	model: DynamicCustomTypeModel,
-): Promise<void> {
-	const path = new URL(`.prismic/types/${model.id}.json`, project);
-	await mkdir(new URL(".", path), { recursive: true });
-	await writeFile(path, JSON.stringify(model, null, 2));
-}
-
-export async function readLocalCustomType(
-	project: URL,
-	id: string,
-): Promise<DynamicCustomTypeModel> {
-	const path = new URL(`.prismic/types/${id}.json`, project);
-	return JSON.parse(await readFile(path, "utf8"));
-}
-
-export async function readLocalCustomTypes(project: URL): Promise<DynamicCustomTypeModel[]> {
-	return readModels(new URL(".prismic/types/", project));
-}
-
-export async function writeLocalSlice(project: URL, model: SharedSliceModel): Promise<void> {
-	const path = new URL(`.prismic/slices/${model.id}.json`, project);
-	await mkdir(new URL(".", path), { recursive: true });
-	await writeFile(path, JSON.stringify(model, null, 2));
-}
-
-export async function readLocalSlice(
-	project: URL,
-	id: string,
-): Promise<SharedSliceModel | undefined> {
-	const slices = await readLocalSlices(project);
-	return slices.find((s) => s.id === id);
-}
-
-export async function readLocalSlices(project: URL): Promise<SharedSliceModel[]> {
-	return readModels(new URL(".prismic/slices/", project));
-}
-
-async function readModels<T>(dir: URL): Promise<T[]> {
-	const entries = await readdir(dir).catch(() => [] as string[]);
-	const result: T[] = [];
-	for (const name of entries.filter((entry) => entry.endsWith(".json"))) {
-		try {
-			result.push(JSON.parse(await readFile(new URL(name, dir), "utf8")));
-		} catch {}
-	}
-	return result;
 }
 
 // Runs `security` with the test's HOME, so it only sees the test's keychain.

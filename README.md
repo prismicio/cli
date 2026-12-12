@@ -17,11 +17,7 @@ You do not need to install `prismic`. Use [`npx`](https://docs.npmjs.com/cli/com
 npx prismic
 ```
 
-Install the skill to teach AI agents how to use the CLI:
-
-```sh
-npx skills add --global prismicio/skills
-```
+Agents start with `npx prismic setup '{"repository":"my-repo","stack":"nextjs"}'`. The same tools are on Prismic's MCP server; the CLI prints the same text and writes no files.
 
 ## Documentation
 

@@ -15,10 +15,6 @@ export function dedent(strings: TemplateStringsArray | string, ...values: unknow
 	return baseDedentWithOptions(Object.assign(resolved, { raw: resolved }), ...values);
 }
 
-export function formatObjectKey(key: string): string {
-	return /^[A-Za-z_$][A-Za-z0-9_$]*$/.test(key) ? key : JSON.stringify(key);
-}
-
 export function formatTable(rows: string[][], config?: { headers?: string[] }): string {
 	const allRows = config?.headers ? [config.headers, ...rows] : rows;
 	const columnWidths: number[] = [];
