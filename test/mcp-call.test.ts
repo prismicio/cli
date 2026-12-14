@@ -40,7 +40,14 @@ it("prints the tool's definition for invalid input", async ({ expect, prismic })
 	expect(stderr).toContain("Fix the input to match this definition.");
 });
 
-it("refuses a gated tool without --user-confirmed", async ({ expect, prismic }) => {
+it("refuses a tool outside the allowlist", async ({ expect, prismic }) => {
+	const { stderr, exitCode } = await prismic("mcp", ["call", "archive_documents"]);
+	expect(exitCode).toBe(1);
+	expect(stderr).toContain("archive_documents isn't available through `prismic mcp`.");
+	expect(stderr).toContain("Set up the Prismic MCP server");
+});
+
+it("refuses publish_release without --user-confirmed", async ({ expect, prismic }) => {
 	const { stderr, exitCode } = await prismic("mcp", ["call", "publish_release"]);
 	expect(exitCode).toBe(1);
 	expect(stderr).toContain("Ask the user to confirm, then rerun with --user-confirmed.");

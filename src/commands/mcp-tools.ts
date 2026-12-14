@@ -6,7 +6,7 @@ import { getMcpTools } from "../lib/prismic/client";
 const config = {
 	name: "prismic mcp tools",
 	description: `
-		List the Prismic MCP server's tool names.
+		List the names of the Prismic MCP server's tools that \`prismic mcp\` can call.
 
 		With names, print each tool's definition, with its input JSON schema, as one
 		JSON line. Load a tool's definition before you call it.
@@ -18,10 +18,25 @@ const config = {
 	},
 } satisfies CommandConfig;
 
+export const MCP_TOOLS = [
+	"list_custom_types",
+	"get_custom_type",
+	"list_shared_slices",
+	"get_shared_slice",
+	"get_field_shapes",
+	"list_locales",
+	"list_releases",
+	"create_release",
+	"create_document",
+	"get_document",
+	"update_documents",
+	"replace_document",
+	"publish_release",
+];
+
 export default createCommand(config, async ({ positionals }) => {
 	const tools = await getMcpTools({ getToken, host: await getHost(), onUnauthorized });
-	// MCP Apps hide their UI-only tools from models.
-	const modelTools = tools.filter((tool) => tool._meta?.ui?.visibility?.includes("model") ?? true);
+	const modelTools = tools.filter((tool) => MCP_TOOLS.includes(tool.name));
 
 	if (positionals.length === 0) {
 		for (const tool of modelTools) console.info(tool.name);
@@ -54,6 +69,7 @@ export default createCommand(config, async ({ positionals }) => {
 				? `Unknown tool: ${name}. Close matches: ${matches.join(", ")}`
 				: `Unknown tool: ${name}`;
 		});
+		messages.push("For all tools, set up the Prismic MCP server: see `prismic mcp --help`.");
 		throw new CommandError(messages.join("\n"));
 	}
 

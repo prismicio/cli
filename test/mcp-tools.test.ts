@@ -10,6 +10,7 @@ it("lists tool names", async ({ expect, prismic }) => {
 	const { stdout, stderr, exitCode } = await prismic("mcp", ["tools"]);
 	expect(exitCode, stderr).toBe(0);
 	expect(stdout.split("\n")).toContain("list_locales");
+	expect(stdout.split("\n")).not.toContain("archive_documents");
 	expect(stderr).toContain("prismic mcp tools <name> [<name>...]");
 });
 
@@ -43,6 +44,16 @@ it("fails for an unknown tool", async ({ expect, prismic }) => {
 	const { stderr, exitCode } = await prismic("mcp", ["tools", "unknown_tool"]);
 	expect(exitCode).toBe(1);
 	expect(stderr).toContain("Unknown tool: unknown_tool");
+});
+
+it("points to the MCP server setup for a tool outside the allowlist", async ({
+	expect,
+	prismic,
+}) => {
+	const { stderr, exitCode } = await prismic("mcp", ["tools", "archive_documents"]);
+	expect(exitCode).toBe(1);
+	expect(stderr).toContain("Unknown tool: archive_documents");
+	expect(stderr).toContain("set up the Prismic MCP server");
 });
 
 it("suggests close matches for an unknown tool", async ({ expect, prismic }) => {
