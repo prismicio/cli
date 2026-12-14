@@ -38,7 +38,7 @@
 	},
 	"devDependencies": {
 		"@prismicio/types-internal": "4.7.0",
-		"@types/node": "26.6.11",
+		"@types/node": "26.6.12",
 		"change-case": "5.4.4",
 		"dedent": "^1.7.2",
 		"detect-indent": "^7.0.2",
@@ -48,7 +48,7 @@
 		"prismic-ts-codegen": "^0.1.31",
 		"tinyexec": "^1.5.1",
 		"tinyglobby": "^0.2.17",
-		"tsdown": "0.23.8",
+		"tsdown": "0.23.10",
 		"typescript": "7.0.2",
 		"vitest": "5.1.2",
 		"zod": "^4.6.7"
