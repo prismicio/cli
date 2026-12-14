@@ -21,6 +21,7 @@ it("lists tool names", async ({ expect, prismic }) => {
 		"list_releases",
 		"list_repositories",
 		"list_shared_slices",
+		"present_release",
 		"publish_release",
 		"replace_document",
 		"search_documents",
@@ -66,6 +67,14 @@ it("suggests close matches for an unknown tool", async ({ expect, prismic }) => 
 	const { stderr, exitCode } = await prismic("mcp", ["tools", "list_locale"]);
 	expect(exitCode).toBe(1);
 	expect(stderr).toContain("list_locales");
+});
+
+it("fails without suggestions for a tool outside the allowlist", async ({ expect, prismic }) => {
+	const { stderr, exitCode } = await prismic("mcp", ["tools", "delete_releases"]);
+	expect(exitCode).toBe(1);
+	expect(stderr).toContain("delete_releases isn't available through `prismic mcp`");
+	expect(stderr).not.toContain("publish_release");
+	expect(stderr).toContain("set up the Prismic MCP server");
 });
 
 it("rejects a Write API token", async ({ expect, prismic, writeToken }) => {

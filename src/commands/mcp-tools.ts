@@ -2,7 +2,7 @@ import { getHost, getToken, onUnauthorized } from "../auth";
 import { detectAgent } from "../lib/ai";
 import { CommandError, createCommand, type CommandConfig } from "../lib/command";
 import { getMcpTools } from "../lib/prismic/client";
-import { MCP_TOOLS } from "../mcp";
+import { MCP_TOOLS } from "../lib/prismic/mcp";
 
 const config = {
 	name: "prismic mcp tools",
@@ -37,6 +37,9 @@ export default createCommand(config, async ({ positionals }) => {
 	const unknown = positionals.filter((name) => !modelTools.some((tool) => tool.name === name));
 	if (unknown.length > 0) {
 		const messages = unknown.map((name) => {
+			if (tools.some((tool) => tool.name === name)) {
+				return `${name} isn't available through \`prismic mcp\`.`;
+			}
 			const words = name.toLowerCase().split(/[_-]/).filter(Boolean);
 			const matches = modelTools
 				.map((tool) => ({

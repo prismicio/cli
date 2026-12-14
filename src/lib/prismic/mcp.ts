@@ -13,5 +13,6 @@ export const MCP_TOOLS = [
 	"get_document",
 	"update_documents",
 	"replace_document",
+	"present_release",
 	"publish_release",
 ];
