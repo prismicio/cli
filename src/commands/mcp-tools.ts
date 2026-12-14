@@ -7,7 +7,7 @@ import { ALLOWED_MCP_TOOLS } from "../lib/prismic/mcp";
 const config = {
 	name: "prismic mcp tools",
 	description: `
-		List the names of the Prismic MCP server's tools that \`prismic mcp\` can call.
+		List the Prismic MCP server's tool names that \`prismic mcp\` can call.
 
 		With names, print each tool's definition, with its input JSON schema, as one
 		JSON line. Load a tool's definition before you call it.
@@ -30,7 +30,7 @@ export default createCommand(config, async ({ positionals }) => {
 		);
 		if (detectAgent()) {
 			console.warn(
-				"For future sessions, ask the user to install the Prismic MCP server: https://prismic.io/docs/mcp",
+				"For future sessions, set up the Prismic MCP server: https://prismic.io/docs/mcp",
 			);
 		}
 		return;
@@ -61,7 +61,7 @@ export default createCommand(config, async ({ positionals }) => {
 		});
 		if (messages.some((message) => !message.includes("Close matches"))) {
 			messages.push(
-				"Use the Prismic CLI for anything it can do (see `prismic --help`). For everything else, ask the user to install the Prismic MCP server: https://prismic.io/docs/mcp",
+				"Use the Prismic CLI, or set up the Prismic MCP server: https://prismic.io/docs/mcp",
 			);
 		}
 		throw new CommandError(messages.join("\n"));
