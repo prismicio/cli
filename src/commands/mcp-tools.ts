@@ -30,7 +30,7 @@ export default createCommand(config, async ({ positionals }) => {
 		);
 		if (detectAgent()) {
 			console.warn(
-				"For future sessions, set up the Prismic MCP server: https://prismic.io/docs/mcp",
+				"For future sessions, set up the Prismic MCP server: see `prismic docs view mcp`.",
 			);
 		}
 		return;

@@ -31,7 +31,7 @@ it("points agents to the MCP server setup", async ({ expect, prismic }) => {
 	const agent = { nodeOptions: { env: { AI_AGENT: "test-agent" } } };
 	const { stderr, exitCode } = await prismic("mcp", args, agent);
 	expect(exitCode, stderr).toBe(0);
-	expect(stderr).toContain("set up the Prismic MCP server: https://prismic.io/docs/mcp");
+	expect(stderr).toContain("set up the Prismic MCP server: see `prismic docs view mcp`");
 });
 
 it("prints the definitions of tools", async ({ expect, prismic }) => {
