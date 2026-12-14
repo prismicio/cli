@@ -2,7 +2,7 @@ import { getHost, getToken, onUnauthorized } from "../auth";
 import { detectAgent } from "../lib/ai";
 import { CommandError, createCommand, type CommandConfig } from "../lib/command";
 import { getMcpTools } from "../lib/prismic/client";
-import { MCP_TOOLS } from "../lib/prismic/mcp";
+import { ALLOWED_MCP_TOOLS } from "../lib/prismic/mcp";
 
 const config = {
 	name: "prismic mcp tools",
@@ -21,7 +21,7 @@ const config = {
 
 export default createCommand(config, async ({ positionals }) => {
 	const tools = await getMcpTools({ getToken, host: await getHost(), onUnauthorized });
-	const modelTools = tools.filter((tool) => MCP_TOOLS.includes(tool.name));
+	const modelTools = tools.filter((tool) => ALLOWED_MCP_TOOLS.includes(tool.name));
 
 	if (positionals.length === 0) {
 		for (const tool of modelTools) console.info(tool.name);

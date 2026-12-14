@@ -1,4 +1,4 @@
-export const MCP_TOOLS = [
+export const ALLOWED_MCP_TOOLS = [
 	"list_repositories",
 	"list_custom_types",
 	"get_custom_type",
@@ -16,3 +16,5 @@ export const MCP_TOOLS = [
 	"present_release",
 	"publish_release",
 ];
+
+export const MCP_TOOLS_REQUIRING_CONFIRMATION = ["publish_release"];

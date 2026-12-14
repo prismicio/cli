@@ -3,7 +3,7 @@ import { text } from "node:stream/consumers";
 import { getHost, getToken, onUnauthorized } from "../auth";
 import { CommandError, createCommand, type CommandConfig } from "../lib/command";
 import { callMcpTool, getMcpTools, McpError } from "../lib/prismic/client";
-import { MCP_TOOLS } from "../lib/prismic/mcp";
+import { ALLOWED_MCP_TOOLS, MCP_TOOLS_REQUIRING_CONFIRMATION } from "../lib/prismic/mcp";
 
 const config = {
 	name: "prismic mcp call",
@@ -33,14 +33,14 @@ const config = {
 export default createCommand(config, async ({ positionals, values }) => {
 	const [name] = positionals;
 	const { input = "{}" } = values;
-	if (!MCP_TOOLS.includes(name)) {
+	if (!ALLOWED_MCP_TOOLS.includes(name)) {
 		throw new CommandError(
 			`${name} isn't available through \`prismic mcp\`. Set up the Prismic MCP server to use it: see \`prismic mcp --help\`.`,
 		);
 	}
-	if (name === "publish_release" && !values["user-confirmed"]) {
+	if (MCP_TOOLS_REQUIRING_CONFIRMATION.includes(name) && !values["user-confirmed"]) {
 		throw new CommandError(
-			"publish_release changes the live site. Ask the user to confirm, then rerun with --user-confirmed.",
+			`${name} changes the live site. Ask the user to confirm, then rerun with --user-confirmed.`,
 		);
 	}
 
