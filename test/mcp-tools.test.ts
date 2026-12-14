@@ -19,9 +19,11 @@ it("lists tool names", async ({ expect, prismic }) => {
 		"list_custom_types",
 		"list_locales",
 		"list_releases",
+		"list_repositories",
 		"list_shared_slices",
 		"publish_release",
 		"replace_document",
+		"search_documents",
 		"update_documents",
 	]);
 	expect(stderr).toContain("prismic mcp tools <name> [<name>...]");

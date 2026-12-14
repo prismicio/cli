@@ -1,4 +1,5 @@
 export const MCP_TOOLS = [
+	"list_repositories",
 	"list_custom_types",
 	"get_custom_type",
 	"list_shared_slices",
@@ -8,6 +9,7 @@ export const MCP_TOOLS = [
 	"list_releases",
 	"create_release",
 	"create_document",
+	"search_documents",
 	"get_document",
 	"update_documents",
 	"replace_document",
