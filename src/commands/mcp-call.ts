@@ -3,7 +3,7 @@ import { text } from "node:stream/consumers";
 import { getHost, getToken, onUnauthorized } from "../auth";
 import { CommandError, createCommand, type CommandConfig } from "../lib/command";
 import { callMcpTool, getMcpTools, McpError } from "../lib/prismic/client";
-import { MCP_TOOLS } from "./mcp-tools";
+import { MCP_TOOLS } from "../mcp";
 
 const config = {
 	name: "prismic mcp call",

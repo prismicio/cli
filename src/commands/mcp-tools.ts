@@ -2,6 +2,7 @@ import { getHost, getToken, onUnauthorized } from "../auth";
 import { detectAgent } from "../lib/ai";
 import { CommandError, createCommand, type CommandConfig } from "../lib/command";
 import { getMcpTools } from "../lib/prismic/client";
+import { MCP_TOOLS } from "../mcp";
 
 const config = {
 	name: "prismic mcp tools",
@@ -17,22 +18,6 @@ const config = {
 		name: { description: "One or more tool names to load", required: false, multiple: true },
 	},
 } satisfies CommandConfig;
-
-export const MCP_TOOLS = [
-	"list_custom_types",
-	"get_custom_type",
-	"list_shared_slices",
-	"get_shared_slice",
-	"get_field_shapes",
-	"list_locales",
-	"list_releases",
-	"create_release",
-	"create_document",
-	"get_document",
-	"update_documents",
-	"replace_document",
-	"publish_release",
-];
 
 export default createCommand(config, async ({ positionals }) => {
 	const tools = await getMcpTools({ getToken, host: await getHost(), onUnauthorized });
