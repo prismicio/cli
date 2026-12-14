@@ -59,9 +59,3 @@ it("refuses publish_release without --user-confirmed", async ({ expect, prismic 
 	expect(exitCode).toBe(1);
 	expect(stderr).toContain("Ask the user to confirm, then rerun with --user-confirmed.");
 });
-
-it("refuses delete_releases without --user-confirmed", async ({ expect, prismic }) => {
-	const { stderr, exitCode } = await prismic("mcp", ["call", "delete_releases"]);
-	expect(exitCode).toBe(1);
-	expect(stderr).toContain("Ask the user to confirm, then rerun with --user-confirmed.");
-});

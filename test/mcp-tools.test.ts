@@ -12,7 +12,6 @@ it("lists tool names", async ({ expect, prismic }) => {
 	expect(stdout.trim().split("\n").sort()).toEqual([
 		"create_document",
 		"create_release",
-		"delete_releases",
 		"get_document",
 		"get_field_shapes",
 		"list_releases",

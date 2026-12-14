@@ -5,11 +5,11 @@ import mcpTools from "./mcp-tools";
 export default createCommandRouter({
 	name: "prismic mcp",
 	description: `
-		Lets coding agents use some of the Prismic MCP server's tools with your CLI
-		login when the server isn't available in the session, enough to create and
-		edit a first page. If the server's tools are available, use them instead.
-		Install the Prismic MCP server for all of its tools:
-		https://prismic.io/docs/mcp
+		This command gives coding agents some tools of the Prismic MCP server through
+		your CLI login. Agents use it when the server is not available in the session.
+		These tools let an agent create and edit a first page. If the server tools are
+		available, use them instead. To get all the tools, install the Prismic MCP
+		server: https://prismic.io/docs/mcp
 
 		@experimental - This command may change or be removed in any release and does not follow semver.
 	`,

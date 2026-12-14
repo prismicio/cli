@@ -40,7 +40,7 @@ export default createCommand(config, async ({ positionals, values }) => {
 	}
 	if (MCP_TOOLS_REQUIRING_CONFIRMATION.includes(name) && !values["user-confirmed"]) {
 		throw new CommandError(
-			`${name} changes the live site or can't be undone. Ask the user to confirm, then rerun with --user-confirmed.`,
+			`${name} changes the live site. Ask the user to confirm, then rerun with --user-confirmed.`,
 		);
 	}
 

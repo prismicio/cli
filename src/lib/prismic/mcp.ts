@@ -10,7 +10,6 @@ export const ALLOWED_MCP_TOOLS = [
 	"replace_document",
 	"present_release",
 	"publish_release",
-	"delete_releases",
 ];
 
-export const MCP_TOOLS_REQUIRING_CONFIRMATION = ["publish_release", "delete_releases"];
+export const MCP_TOOLS_REQUIRING_CONFIRMATION = ["publish_release"];
