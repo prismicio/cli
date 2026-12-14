@@ -12,15 +12,10 @@ it("lists tool names", async ({ expect, prismic }) => {
 	expect(stdout.trim().split("\n").sort()).toEqual([
 		"create_document",
 		"create_release",
-		"get_custom_type",
 		"get_document",
 		"get_field_shapes",
-		"get_shared_slice",
-		"list_custom_types",
-		"list_locales",
 		"list_releases",
 		"list_repositories",
-		"list_shared_slices",
 		"present_release",
 		"publish_release",
 		"replace_document",
@@ -42,8 +37,8 @@ it("points agents to the MCP server setup", async ({ expect, prismic }) => {
 it("prints the definitions of tools", async ({ expect, prismic }) => {
 	const { stdout, stderr, exitCode } = await prismic("mcp", [
 		"tools",
-		"list_locales",
 		"list_releases",
+		"list_repositories",
 	]);
 	expect(exitCode, stderr).toBe(0);
 	const definitions = stdout
@@ -51,8 +46,8 @@ it("prints the definitions of tools", async ({ expect, prismic }) => {
 		.split("\n")
 		.map((line) => JSON.parse(line));
 	expect(definitions).toMatchObject([
-		{ name: "list_locales", inputSchema: { properties: { repository: {} } } },
-		{ name: "list_releases" },
+		{ name: "list_releases", inputSchema: { properties: { repository: {} } } },
+		{ name: "list_repositories" },
 	]);
 });
 
@@ -64,9 +59,9 @@ it("fails for an unknown tool", async ({ expect, prismic }) => {
 });
 
 it("suggests close matches for an unknown tool", async ({ expect, prismic }) => {
-	const { stderr, exitCode } = await prismic("mcp", ["tools", "list_locale"]);
+	const { stderr, exitCode } = await prismic("mcp", ["tools", "list_release"]);
 	expect(exitCode).toBe(1);
-	expect(stderr).toContain("list_locales");
+	expect(stderr).toContain("list_releases");
 });
 
 it("fails without suggestions for a tool outside the allowlist", async ({ expect, prismic }) => {

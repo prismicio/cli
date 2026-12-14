@@ -10,33 +10,33 @@ it("calls a tool", async ({ expect, prismic, repo }) => {
 	const input = JSON.stringify({ repository: repo });
 	const { stdout, stderr, exitCode } = await prismic("mcp", [
 		"call",
-		"list_locales",
+		"list_releases",
 		"--input",
 		input,
 	]);
 	expect(exitCode, stderr).toBe(0);
-	expect(stdout).toContain("en-us");
+	expect(stdout).toContain("releases:");
 });
 
 it("reads the input from stdin", async ({ expect, prismic, repo }) => {
-	const proc = prismic("mcp", ["call", "list_locales", "--input", "-"]);
+	const proc = prismic("mcp", ["call", "list_releases", "--input", "-"]);
 	proc.process?.stdin?.end(JSON.stringify({ repository: repo }));
 	const { stdout, stderr, exitCode } = await proc;
 	expect(exitCode, stderr).toBe(0);
-	expect(stdout).toContain("en-us");
+	expect(stdout).toContain("releases:");
 });
 
 it("rejects input passed as an argument", async ({ expect, prismic }) => {
-	const { stderr, exitCode } = await prismic("mcp", ["call", "list_locales", "{}"]);
+	const { stderr, exitCode } = await prismic("mcp", ["call", "list_releases", "{}"]);
 	expect(exitCode).toBe(1);
 	expect(stderr).toContain("Unexpected argument");
 });
 
 it("prints the tool's definition for invalid input", async ({ expect, prismic }) => {
-	const { stderr, exitCode } = await prismic("mcp", ["call", "list_locales"]);
+	const { stderr, exitCode } = await prismic("mcp", ["call", "list_releases"]);
 	expect(exitCode).toBe(1);
 	expect(stderr).toContain("Invalid arguments");
-	expect(stderr).toContain('{"name":"list_locales"');
+	expect(stderr).toContain('{"name":"list_releases"');
 	expect(stderr).toContain("Fix the input to match this definition.");
 });
 
