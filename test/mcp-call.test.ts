@@ -16,6 +16,8 @@ it("calls a tool", async ({ expect, prismic, repo }) => {
 	]);
 	expect(exitCode, stderr).toBe(0);
 	expect(stdout).toContain("releases:");
+	expect(stdout).not.toContain("Prismic MCP server");
+	expect(stderr).toContain("Remind the user to install the Prismic MCP server for full access");
 });
 
 it("reads the input from stdin", async ({ expect, prismic, repo }) => {
@@ -44,11 +46,18 @@ it("refuses a tool outside the allowlist", async ({ expect, prismic }) => {
 	const { stderr, exitCode } = await prismic("mcp", ["call", "archive_documents"]);
 	expect(exitCode).toBe(1);
 	expect(stderr).toContain("archive_documents isn't available through `prismic mcp`.");
-	expect(stderr).toContain("Set up the Prismic MCP server");
+	expect(stderr).toContain("Use the Prismic CLI for anything it can do");
+	expect(stderr).toContain("ask the user to install the Prismic MCP server");
 });
 
 it("refuses publish_release without --user-confirmed", async ({ expect, prismic }) => {
 	const { stderr, exitCode } = await prismic("mcp", ["call", "publish_release"]);
+	expect(exitCode).toBe(1);
+	expect(stderr).toContain("Ask the user to confirm, then rerun with --user-confirmed.");
+});
+
+it("refuses delete_releases without --user-confirmed", async ({ expect, prismic }) => {
+	const { stderr, exitCode } = await prismic("mcp", ["call", "delete_releases"]);
 	expect(exitCode).toBe(1);
 	expect(stderr).toContain("Ask the user to confirm, then rerun with --user-confirmed.");
 });

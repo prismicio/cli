@@ -10,6 +10,10 @@ export const ALLOWED_MCP_TOOLS = [
 	"replace_document",
 	"present_release",
 	"publish_release",
+	"delete_releases",
 ];
 
-export const MCP_TOOLS_REQUIRING_CONFIRMATION = ["publish_release"];
+export const MCP_TOOLS_REQUIRING_CONFIRMATION = ["publish_release", "delete_releases"];
+
+export const UNAVAILABLE_MCP_TOOL_HINT =
+	"Use the Prismic CLI for anything it can do (see `prismic --help`). For everything else, ask the user to install the Prismic MCP server: see `prismic mcp --help`.";

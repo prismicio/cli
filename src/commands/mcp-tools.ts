@@ -2,7 +2,7 @@ import { getHost, getToken, onUnauthorized } from "../auth";
 import { detectAgent } from "../lib/ai";
 import { CommandError, createCommand, type CommandConfig } from "../lib/command";
 import { getMcpTools } from "../lib/prismic/client";
-import { ALLOWED_MCP_TOOLS } from "../lib/prismic/mcp";
+import { ALLOWED_MCP_TOOLS, UNAVAILABLE_MCP_TOOL_HINT } from "../lib/prismic/mcp";
 
 const config = {
 	name: "prismic mcp tools",
@@ -29,7 +29,9 @@ export default createCommand(config, async ({ positionals }) => {
 			"Load a tool's definition before calling it: prismic mcp tools <name> [<name>...]",
 		);
 		if (detectAgent()) {
-			console.warn("For future sessions, set up the Prismic MCP server: see `prismic mcp --help`.");
+			console.warn(
+				"For future sessions, ask the user to install the Prismic MCP server: see `prismic mcp --help`.",
+			);
 		}
 		return;
 	}
@@ -57,7 +59,9 @@ export default createCommand(config, async ({ positionals }) => {
 				? `Unknown tool: ${name}. Close matches: ${matches.join(", ")}`
 				: `Unknown tool: ${name}`;
 		});
-		messages.push("For all tools, set up the Prismic MCP server: see `prismic mcp --help`.");
+		if (messages.some((message) => !message.includes("Close matches"))) {
+			messages.push(UNAVAILABLE_MCP_TOOL_HINT);
+		}
 		throw new CommandError(messages.join("\n"));
 	}
 

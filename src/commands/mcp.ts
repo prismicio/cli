@@ -17,9 +17,11 @@ export default createCommandRouter({
 		Run \`prismic mcp tools\` to list tool names. Load the definitions of the tools
 		you need with \`prismic mcp tools <name> [<name>...]\` before you call them.
 		If \`prismic mcp call\` asks for --user-confirmed, pass it only after the user
-		explicitly agrees.
+		explicitly agrees. For anything these tools can't do, use the Prismic CLI where
+		it can (see \`prismic --help\`) and the Prismic MCP server for the rest.
 
-		Set up the Prismic MCP server so the next sessions use its tools directly.
+		Ask the user to install the Prismic MCP server so the next sessions use its
+		tools directly, and help with the steps below.
 		Once it is set up, prefer it over \`prismic mcp call\`. The server loads in
 		the next session. Until then, use \`prismic mcp\`.
 

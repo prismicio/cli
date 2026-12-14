@@ -12,6 +12,7 @@ it("lists tool names", async ({ expect, prismic }) => {
 	expect(stdout.trim().split("\n").sort()).toEqual([
 		"create_document",
 		"create_release",
+		"delete_releases",
 		"get_document",
 		"get_field_shapes",
 		"list_releases",
@@ -31,7 +32,9 @@ it("points agents to the MCP server setup", async ({ expect, prismic }) => {
 	const agent = { nodeOptions: { env: { AI_AGENT: "test-agent" } } };
 	const { stderr, exitCode } = await prismic("mcp", args, agent);
 	expect(exitCode, stderr).toBe(0);
-	expect(stderr).toContain("set up the Prismic MCP server: see `prismic mcp --help`");
+	expect(stderr).toContain(
+		"ask the user to install the Prismic MCP server: see `prismic mcp --help`",
+	);
 });
 
 it("prints the definitions of tools", async ({ expect, prismic }) => {
@@ -55,21 +58,23 @@ it("fails for an unknown tool", async ({ expect, prismic }) => {
 	const { stderr, exitCode } = await prismic("mcp", ["tools", "unknown_tool"]);
 	expect(exitCode).toBe(1);
 	expect(stderr).toContain("Unknown tool: unknown_tool");
-	expect(stderr).toContain("set up the Prismic MCP server");
+	expect(stderr).toContain("ask the user to install the Prismic MCP server");
 });
 
 it("suggests close matches for an unknown tool", async ({ expect, prismic }) => {
 	const { stderr, exitCode } = await prismic("mcp", ["tools", "list_release"]);
 	expect(exitCode).toBe(1);
 	expect(stderr).toContain("list_releases");
+	expect(stderr).not.toContain("Prismic MCP server");
 });
 
 it("fails without suggestions for a tool outside the allowlist", async ({ expect, prismic }) => {
-	const { stderr, exitCode } = await prismic("mcp", ["tools", "delete_releases"]);
+	const { stderr, exitCode } = await prismic("mcp", ["tools", "archive_documents"]);
 	expect(exitCode).toBe(1);
-	expect(stderr).toContain("delete_releases isn't available through `prismic mcp`");
+	expect(stderr).toContain("archive_documents isn't available through `prismic mcp`");
 	expect(stderr).not.toContain("publish_release");
-	expect(stderr).toContain("set up the Prismic MCP server");
+	expect(stderr).toContain("Use the Prismic CLI for anything it can do");
+	expect(stderr).toContain("ask the user to install the Prismic MCP server");
 });
 
 it("rejects a Write API token", async ({ expect, prismic, writeToken }) => {
