@@ -3,11 +3,7 @@ import { text } from "node:stream/consumers";
 import { getHost, getToken, onUnauthorized } from "../auth";
 import { CommandError, createCommand, type CommandConfig } from "../lib/command";
 import { callMcpTool, getMcpTools, McpError } from "../lib/prismic/client";
-import {
-	ALLOWED_MCP_TOOLS,
-	MCP_TOOLS_REQUIRING_CONFIRMATION,
-	UNAVAILABLE_MCP_TOOL_HINT,
-} from "../lib/prismic/mcp";
+import { ALLOWED_MCP_TOOLS, MCP_TOOLS_REQUIRING_CONFIRMATION } from "../lib/prismic/mcp";
 
 const config = {
 	name: "prismic mcp call",
@@ -39,7 +35,7 @@ export default createCommand(config, async ({ positionals, values }) => {
 	const { input = "{}" } = values;
 	if (!ALLOWED_MCP_TOOLS.includes(name)) {
 		throw new CommandError(
-			`${name} isn't available through \`prismic mcp\`. ${UNAVAILABLE_MCP_TOOL_HINT}`,
+			`${name} isn't available through \`prismic mcp\`. Use the Prismic CLI for anything it can do (see \`prismic --help\`). For everything else, ask the user to install the Prismic MCP server: https://prismic.io/docs/mcp`,
 		);
 	}
 	if (MCP_TOOLS_REQUIRING_CONFIRMATION.includes(name) && !values["user-confirmed"]) {
@@ -83,6 +79,6 @@ export default createCommand(config, async ({ positionals, values }) => {
 	}
 	console.info(output);
 	console.warn(
-		"Remind the user to install the Prismic MCP server for full access: see `prismic mcp --help`.",
+		"Remind the user to install the Prismic MCP server for full access: https://prismic.io/docs/mcp",
 	);
 });
