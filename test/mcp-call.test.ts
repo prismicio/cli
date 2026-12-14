@@ -18,7 +18,7 @@ it("calls a tool", async ({ expect, prismic, repo }) => {
 	expect(stdout).toContain("releases:");
 	expect(stdout).not.toContain("Prismic MCP server");
 	expect(stderr).toContain(
-		"For all tools, set up the Prismic MCP server: https://prismic.io/docs/mcp",
+		"For all tools, set up the Prismic MCP server: see `prismic docs view mcp`",
 	);
 });
 
@@ -49,7 +49,7 @@ it("refuses a tool outside the allowlist", async ({ expect, prismic }) => {
 	expect(exitCode).toBe(1);
 	expect(stderr).toContain("archive_documents isn't available through `prismic mcp`.");
 	expect(stderr).toContain(
-		"Use the Prismic CLI, or set up the Prismic MCP server: https://prismic.io/docs/mcp",
+		"Use the Prismic CLI, or set up the Prismic MCP server: see `prismic docs view mcp`",
 	);
 });
 

@@ -9,7 +9,7 @@ export default createCommandRouter({
 
 		For coding agents that can't use the Prismic MCP server's tools in this
 		session. If its tools are available, use them instead. For all tools, set
-		up the Prismic MCP server: https://prismic.io/docs/mcp
+		up the Prismic MCP server: see \`prismic docs view mcp\`.
 
 		@experimental - This command may change or be removed in any release and does not follow semver.
 	`,

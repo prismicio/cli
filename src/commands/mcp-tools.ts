@@ -61,7 +61,7 @@ export default createCommand(config, async ({ positionals }) => {
 		});
 		if (messages.some((message) => !message.includes("Close matches"))) {
 			messages.push(
-				"Use the Prismic CLI, or set up the Prismic MCP server: https://prismic.io/docs/mcp",
+				"Use the Prismic CLI, or set up the Prismic MCP server: see `prismic docs view mcp`.",
 			);
 		}
 		throw new CommandError(messages.join("\n"));

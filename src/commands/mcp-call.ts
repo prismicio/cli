@@ -35,7 +35,7 @@ export default createCommand(config, async ({ positionals, values }) => {
 	const { input = "{}" } = values;
 	if (!ALLOWED_MCP_TOOLS.includes(name)) {
 		throw new CommandError(
-			`${name} isn't available through \`prismic mcp\`. Use the Prismic CLI, or set up the Prismic MCP server: https://prismic.io/docs/mcp`,
+			`${name} isn't available through \`prismic mcp\`. Use the Prismic CLI, or set up the Prismic MCP server: see \`prismic docs view mcp\`.`,
 		);
 	}
 	if (MCP_TOOLS_REQUIRING_CONFIRMATION.includes(name) && !values["user-confirmed"]) {
@@ -78,5 +78,5 @@ export default createCommand(config, async ({ positionals, values }) => {
 		);
 	}
 	console.info(output);
-	console.warn("For all tools, set up the Prismic MCP server: https://prismic.io/docs/mcp");
+	console.warn("For all tools, set up the Prismic MCP server: see `prismic docs view mcp`.");
 });

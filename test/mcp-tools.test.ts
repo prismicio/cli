@@ -55,7 +55,7 @@ it("fails for an unknown tool", async ({ expect, prismic }) => {
 	const { stderr, exitCode } = await prismic("mcp", ["tools", "unknown_tool"]);
 	expect(exitCode).toBe(1);
 	expect(stderr).toContain("Unknown tool: unknown_tool");
-	expect(stderr).toContain("set up the Prismic MCP server: https://prismic.io/docs/mcp");
+	expect(stderr).toContain("set up the Prismic MCP server: see `prismic docs view mcp`");
 });
 
 it("suggests close matches for an unknown tool", async ({ expect, prismic }) => {
@@ -71,7 +71,7 @@ it("fails without suggestions for a tool outside the allowlist", async ({ expect
 	expect(stderr).toContain("archive_documents isn't available through `prismic mcp`");
 	expect(stderr).not.toContain("publish_release");
 	expect(stderr).toContain(
-		"Use the Prismic CLI, or set up the Prismic MCP server: https://prismic.io/docs/mcp",
+		"Use the Prismic CLI, or set up the Prismic MCP server: see `prismic docs view mcp`",
 	);
 });
 
