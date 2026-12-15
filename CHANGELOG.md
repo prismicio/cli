@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.34.1](https://github.com/prismicio/cli/compare/v1.34.0...v1.34.1) (2026-12-15)
+
+
+### Bug Fixes
+
+* limit the experimental `prismic mcp` to an allowlist of tools ([#547](https://github.com/prismicio/cli/issues/547)) ([df1adec](https://github.com/prismicio/cli/commit/df1adecbd51345dae0696f8b919cba3511a84328))
+
 ## [1.34.0](https://github.com/prismicio/cli/compare/v1.33.0...v1.34.0) (2026-12-15)
 
 
