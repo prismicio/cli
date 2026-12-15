@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.34.0](https://github.com/prismicio/cli/compare/v1.33.0...v1.34.0) (2026-12-15)
+
+
+### Features
+
+* support the EU region ([#537](https://github.com/prismicio/cli/issues/537)) ([100381d](https://github.com/prismicio/cli/commit/100381d80b8c22f100c0c2440d600dadd4e8a1ab))
+
 ## [1.33.0](https://github.com/prismicio/cli/compare/v1.32.1...v1.33.0) (2026-12-14)
 
 
