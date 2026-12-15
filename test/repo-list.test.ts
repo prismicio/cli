@@ -57,6 +57,15 @@ it("logs in and continues when not logged in", async ({ expect, prismic, logout,
 	);
 });
 
+it("says when the login is for another host", async ({ expect, prismic, login, auth0, host }) => {
+	await login({ host: "example.com" });
+	const proc = prismic("repo", ["list"], { nodeOptions: { env: { CI: "", PRISMIC_HOST: host } } });
+	const output = captureOutput(proc);
+	await approveLogin(expect, output, auth0);
+	expect((await proc).exitCode, output()).toBe(0);
+	expect(output()).toContain(`You're logged in to example.com, but this command uses ${host}.`);
+});
+
 it("logs in again and continues when the session ended", async ({
 	expect,
 	prismic,

@@ -33,6 +33,7 @@ import { createGuest, getUserProfile, isGuestClaimed, validateToken } from "./li
 import { ForbiddenRequestError, UnauthorizedRequestError } from "./lib/request";
 import { dedent } from "./lib/string";
 import { appendTrailingSlash } from "./lib/url";
+import { readConfig } from "./project";
 import {
 	forgetTrackedUser,
 	getLoginResult,
@@ -102,9 +103,9 @@ export async function getToken(): Promise<string | undefined> {
 
 export async function getHost(): Promise<string> {
 	if (env.PRISMIC_HOST) return env.PRISMIC_HOST;
-	// Read once, so a command keeps its host even if another command logs in to
-	// another host meanwhile.
-	savedHost ??= readLoginSummary().then((summary) => summary.host);
+	savedHost ??= readConfig()
+		.catch(() => undefined)
+		.then(async (config) => config?.host ?? (await readLoginSummary()).host);
 	return (await savedHost) || DEFAULT_PRISMIC_HOST;
 }
 
@@ -211,7 +212,12 @@ export async function reauthenticate(
 	const token =
 		(await getSessionToken({ forceRefresh: true })) ?? (options.guest && (await startGuest()));
 	if (token) return token;
-	console.error(ended ? "Your login expired." : "You are not logged in.");
+	const saved = await readLoginSummary();
+	const host = await getHost();
+	if (ended) console.error("Your login expired.");
+	else if (saved.expiresAt && saved.host !== host) {
+		console.error(`You're logged in to ${saved.host}, but this command uses ${host}.`);
+	} else console.error("You are not logged in.");
 	if (options.guest) await printParkedGuest().catch(() => {});
 	return logIn(options);
 }
@@ -460,6 +466,9 @@ function getAuth0Config(host: string): Auth0Config | undefined {
 	if (host === "prismic.io") {
 		return { auth0Domain: "auth0.prismic.io", clientId: "V1yuPKJOHhuHNMR4Oeo2fj5uTCfVebny" };
 	}
+	if (host === "eu.prismic.io") {
+		return { auth0Domain: "auth0.eu.prismic.io", clientId: "kTrHWnmRzYPt2NAsxmveZ7Z5OVzPtsql" };
+	}
 	if (host === "wroom.io" || host === "devops-wroom.com") {
 		return { auth0Domain: "auth0.wroom.io", clientId: "UKxsYw8EcAspkUPRvoFkrO1aj9cA3zkd" };
 	}
@@ -548,7 +557,9 @@ async function startLogin(login: Login): Promise<StartedLogin> {
 			return { status: "saved", token, store: current.store, storeReason: current.storeReason };
 		}
 
-		const pending = { ...(await startDeviceLogin(LOGIN_PARAMS, login.auth0)), host: login.host };
+		const audience = login.host === "eu.prismic.io" ? login.host : LOGIN_PARAMS.audience;
+		const params = { ...LOGIN_PARAMS, audience };
+		const pending = { ...(await startDeviceLogin(params, login.auth0)), host: login.host };
 		login.pending = pending;
 		login.startedAt = pending.startedAt;
 		const store = await prepareLogin(lock);

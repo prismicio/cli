@@ -33,6 +33,7 @@ const config = {
 			short: "f",
 			description: `Framework the repository is for: ${FRAMEWORKS.join(", ")} (default: detected from the project)`,
 		},
+		host: { type: "string", description: "Prismic host to use, e.g. eu.prismic.io" },
 	},
 } satisfies CommandConfig;
 

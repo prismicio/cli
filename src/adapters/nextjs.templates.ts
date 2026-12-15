@@ -1,6 +1,7 @@
 import type { DynamicCustomTypeModel } from "@prismicio/types-internal";
 import { pascalCase } from "change-case";
 
+import { DEFAULT_PRISMIC_HOST } from "../env";
 import { dedent } from "../lib/string";
 
 const SLICE_MARKUP = dedent`
@@ -367,13 +368,22 @@ export function prismicIOFileTemplate({
 	appRouter,
 	cacheComponents,
 	hasSrcDirectory,
+	host,
 }: {
 	typescript: boolean;
 	appRouter: boolean;
 	cacheComponents: boolean;
 	hasSrcDirectory: boolean;
+	host: string;
 }): string {
 	const configImportPath = `${hasSrcDirectory ? ".." : "."}/prismic.config.json`;
+	const clientOptions =
+		host === DEFAULT_PRISMIC_HOST
+			? "routes: prismicConfig.routes,"
+			: dedent`
+				documentAPIEndpoint: \`https://\${repositoryName}.cdn.${host}/api/v2/\`,
+				routes: prismicConfig.routes,
+			`;
 
 	let importsContents: string;
 	let createClientContents: string;
@@ -396,7 +406,7 @@ export function prismicIOFileTemplate({
 			 */
 			export const createClient = (config: ClientConfig = {}) => {
 				return baseCreateClient(repositoryName, {
-					routes: prismicConfig.routes,
+					${clientOptions}
 					...config,
 				});
 			};
@@ -416,7 +426,7 @@ export function prismicIOFileTemplate({
 			 */
 			export const createClient = (config = {}) => {
 				return baseCreateClient(repositoryName, {
-					routes: prismicConfig.routes,
+					${clientOptions}
 					...config,
 				});
 			};
@@ -440,7 +450,7 @@ export function prismicIOFileTemplate({
 			 */
 			export const createClient = (config: ClientConfig = {}) => {
 				const client = baseCreateClient(repositoryName, {
-					routes: prismicConfig.routes,
+					${clientOptions}
 					fetchOptions:
 						process.env.NODE_ENV === 'production'
 							? { next: { tags: ['prismic'] }, cache: 'force-cache' }
@@ -469,7 +479,7 @@ export function prismicIOFileTemplate({
 			 */
 			export const createClient = (config = {}) => {
 				const client = baseCreateClient(repositoryName, {
-					routes: prismicConfig.routes,
+					${clientOptions}
 					fetchOptions:
 						process.env.NODE_ENV === 'production'
 							? { next: { tags: ['prismic'] }, cache: 'force-cache' }
@@ -498,7 +508,7 @@ export function prismicIOFileTemplate({
 			 */
 			export const createClient = ({ previewData, req, ...config }: CreateClientConfig = {}) => {
 				const client = baseCreateClient(repositoryName, {
-					routes: prismicConfig.routes,
+					${clientOptions}
 					...config,
 				});
 
@@ -523,7 +533,7 @@ export function prismicIOFileTemplate({
 			 */
 			export const createClient = ({ previewData, req, ...config } = {}) => {
 				const client = baseCreateClient(repositoryName, {
-					routes: prismicConfig.routes,
+					${clientOptions}
 					...config,
 				});
 
