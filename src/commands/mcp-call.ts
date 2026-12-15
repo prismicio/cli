@@ -3,6 +3,7 @@ import { text } from "node:stream/consumers";
 import { getHost, getToken, onUnauthorized } from "../auth";
 import { CommandError, createCommand, type CommandConfig } from "../lib/command";
 import { callMcpTool, getMcpTools, McpError } from "../lib/prismic/client";
+import { ALLOWED_MCP_TOOLS, MCP_TOOLS_REQUIRING_CONFIRMATION } from "../lib/prismic/mcp";
 
 const config = {
 	name: "prismic mcp call",
@@ -29,20 +30,17 @@ const config = {
 	},
 } satisfies CommandConfig;
 
-// The server's destructiveHint also flags routine staged edits, so only gate live or irreversible changes.
-const TOOLS_REQUIRING_CONFIRMATION = [
-	"publish_release",
-	"app_confirm_publish_release",
-	"delete_releases",
-	"archive_documents",
-];
-
 export default createCommand(config, async ({ positionals, values }) => {
 	const [name] = positionals;
 	const { input = "{}" } = values;
-	if (TOOLS_REQUIRING_CONFIRMATION.includes(name) && !values["user-confirmed"]) {
+	if (!ALLOWED_MCP_TOOLS.includes(name)) {
 		throw new CommandError(
-			`${name} changes the live site or can't be undone. Ask the user to confirm, then rerun with --user-confirmed.`,
+			`${name} isn't available through \`prismic mcp\`. Use the Prismic CLI, or set up the Prismic MCP server: see \`prismic docs view mcp\`.`,
+		);
+	}
+	if (MCP_TOOLS_REQUIRING_CONFIRMATION.includes(name) && !values["user-confirmed"]) {
+		throw new CommandError(
+			`${name} changes the live site. Ask the user to confirm, then rerun with --user-confirmed.`,
 		);
 	}
 
@@ -80,4 +78,5 @@ export default createCommand(config, async ({ positionals, values }) => {
 		);
 	}
 	console.info(output);
+	console.warn("For all tools, set up the Prismic MCP server: see `prismic docs view mcp`.");
 });

@@ -921,9 +921,6 @@ const McpToolSchema = z.looseObject({
 	name: z.string(),
 	description: z.optional(z.string()),
 	inputSchema: z.unknown(),
-	_meta: z.optional(
-		z.object({ ui: z.optional(z.object({ visibility: z.optional(z.array(z.string())) })) }),
-	),
 });
 type McpTool = z.infer<typeof McpToolSchema>;
 
