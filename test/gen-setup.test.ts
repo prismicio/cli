@@ -26,20 +26,24 @@ it("generates setup files", { timeout: 30_000 }, async ({ expect, project, prism
 	await expect(project).toHaveFile("package-lock.json");
 });
 
-it("points the client at the project's host", async ({ expect, project, prismic, repo }) => {
-	await writeFile(
-		new URL("prismic.config.json", project),
-		JSON.stringify({ repositoryName: repo, host: "eu.prismic.io" }),
-	);
+it.for(["eu.prismic.io", "wroom.io"])(
+	"points a Next.js project at the %s host",
+	async (host, { expect, project, prismic, repo }) => {
+		await writeFile(
+			new URL("prismic.config.json", project),
+			JSON.stringify({ repositoryName: repo, host }),
+		);
 
-	const { stderr, exitCode } = await prismic("gen", ["setup", "--no-install"], {
-		nodeOptions: { env: { PRISMIC_HOST: "" } },
-	});
-	expect(exitCode, stderr).toBe(0);
-	await expect(project).toHaveFile("prismicio.js", {
-		contains: "documentAPIEndpoint: `https://${repositoryName}.cdn.eu.prismic.io/api/v2/`,",
-	});
-});
+		const { stdout, stderr, exitCode } = await prismic("gen", ["setup", "--no-install"], {
+			nodeOptions: { env: { PRISMIC_HOST: "" } },
+		});
+		expect(exitCode, stderr).toBe(0);
+		const client = await readFile(new URL("prismicio.js", project), "utf8");
+		expect(client).toContain(`host: "${host}",`);
+		expect(client).not.toContain("documentAPIEndpoint");
+		expect(stdout).toContain(`<PrismicPreview repositoryName={repositoryName} host="${host}" />`);
+	},
+);
 
 it("uses the login's host in a project without a host", async ({
 	expect,
@@ -53,9 +57,7 @@ it("uses the login's host in a project without a host", async ({
 		nodeOptions: { env: { PRISMIC_HOST: "" } },
 	});
 	expect(exitCode, stderr).toBe(0);
-	await expect(project).toHaveFile("prismicio.js", {
-		contains: "documentAPIEndpoint: `https://${repositoryName}.cdn.eu.prismic.io/api/v2/`,",
-	});
+	await expect(project).toHaveFile("prismicio.js", { contains: 'host: "eu.prismic.io",' });
 });
 
 it(
@@ -179,6 +181,7 @@ it("prints instructions for adding the preview component", async ({ expect, pris
 	expect(stdout).toContain("add <PrismicPreview> to your root layout");
 	expect(stdout).toContain("app/layout.jsx");
 	expect(stdout).toContain('import { PrismicPreview } from "@prismicio/next";');
+	expect(stdout).toContain("<PrismicPreview repositoryName={repositoryName} />");
 });
 
 it("ignores the component in node_modules", async ({ expect, project, prismic }) => {
@@ -220,6 +223,74 @@ it(
 		expect(layout).toContain("const { data, children } = $props();");
 		expect(layout).toContain("<PrismicPreview repositoryName={data.repositoryName} />");
 		expect(layout).not.toContain("#lib/prismicio");
+	},
+);
+
+it.for(["eu.prismic.io", "wroom.io"])(
+	"points a SvelteKit project at the %s host",
+	{ timeout: 30_000 },
+	async (host, { expect, project, prismic, repo }) => {
+		await useSvelteKit(project);
+		await writeFile(
+			new URL("prismic.config.json", project),
+			JSON.stringify({ repositoryName: repo, host }),
+		);
+
+		const { stderr, exitCode } = await prismic("gen", ["setup", "--no-install"], {
+			nodeOptions: { env: { PRISMIC_HOST: "" } },
+		});
+		expect(exitCode, stderr).toBe(0);
+		const client = await readFile(new URL("src/lib/prismicio.js", project), "utf8");
+		expect(client).toContain(`host: "${host}",`);
+		expect(client).not.toContain("documentAPIEndpoint");
+		await expect(project).toHaveFile("src/routes/+layout.svelte", {
+			contains: `<PrismicPreview repositoryName={data.repositoryName} host="${host}" />`,
+		});
+	},
+);
+
+it(
+	"asks for the preview component with the project's host in SvelteKit",
+	{ timeout: 30_000 },
+	async ({ expect, project, prismic, repo }) => {
+		await useSvelteKit(project);
+		await writeFile(
+			new URL("prismic.config.json", project),
+			JSON.stringify({ repositoryName: repo, host: "eu.prismic.io" }),
+		);
+		await mkdir(new URL("src/routes/", project), { recursive: true });
+		await writeFile(new URL("src/routes/+layout.svelte", project), "{@render children()}");
+
+		const { stdout, stderr, exitCode } = await prismic("gen", ["setup", "--no-install"], {
+			nodeOptions: { env: { PRISMIC_HOST: "" } },
+		});
+		expect(exitCode, stderr).toBe(0);
+		expect(stdout).toContain(
+			'<PrismicPreview repositoryName={data.repositoryName} host="eu.prismic.io" />',
+		);
+	},
+);
+
+it(
+	"points a SvelteKit 2 client at the project's host",
+	{ timeout: 30_000 },
+	async ({ expect, project, prismic, repo }) => {
+		await useSvelteKit(project, "^2.27.0");
+		await writeFile(
+			new URL("prismic.config.json", project),
+			JSON.stringify({ repositoryName: repo, host: "eu.prismic.io" }),
+		);
+
+		const { stderr, exitCode } = await prismic("gen", ["setup", "--no-install"], {
+			nodeOptions: { env: { PRISMIC_HOST: "" } },
+		});
+		expect(exitCode, stderr).toBe(0);
+		await expect(project).toHaveFile("src/lib/prismicio.js", {
+			contains: 'host: "eu.prismic.io",',
+		});
+		await expect(project).toHaveFile("src/routes/+layout.svelte", {
+			contains: "<PrismicPreview repositoryName={data.repositoryName} />",
+		});
 	},
 );
 
