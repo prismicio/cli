@@ -1,11 +1,11 @@
-import { mkdir, readdir, rm, writeFile } from "node:fs/promises";
-import { dirname, isAbsolute } from "node:path";
-import { gunzipSync } from "node:zlib";
+import { readdir, rm } from "node:fs/promises";
+import { pathToFileURL } from "node:url";
 
 import { type Adapter, FRAMEWORKS, getAdapter, NoSupportedFrameworkError } from "../adapters";
 import { getHost, getToken, reauthenticate } from "../auth";
 import { DEFAULT_PRISMIC_HOST, env } from "../env";
 import { CommandError, createCommand, exclusiveOptions, type CommandConfig } from "../lib/command";
+import { extractTarGzip } from "../lib/file";
 import {
 	getInstallCommand,
 	getMajorDependencyUpdates,
@@ -30,6 +30,7 @@ import { completeOnboardingSteps } from "../lib/prismic/onboarding";
 import { ForbiddenRequestError, UnauthorizedRequestError } from "../lib/request";
 import { sentryCaptureError } from "../lib/sentry";
 import { dedent } from "../lib/string";
+import { appendTrailingSlash } from "../lib/url";
 import {
 	type Config,
 	createConfig,
@@ -406,36 +407,19 @@ async function getProjectAdapter(): Promise<Adapter> {
 async function downloadStarter(deploymentUrl: string, repo: string): Promise<void> {
 	const url = new URL("/starter.tar.gz", deploymentUrl);
 	const archive = await fetch(url)
-		.then(async (response) =>
-			response.ok ? gunzipSync(await response.arrayBuffer()) : Promise.reject(),
-		)
+		.then(async (response) => (response.ok ? response.arrayBuffer() : Promise.reject()))
 		.catch(() => {
 			throw new CommandError(
 				`Could not download the starter project from ${url}. Run \`prismic init --repo ${repo}\` to try again.`,
 			);
 		});
 
-	// Reads the ustar entries: a 512-byte header, then the content padded to 512 bytes.
-	const text = (offset: number, length: number) =>
-		archive.toString("utf-8", offset, offset + length).replace(/\0.*$/s, "");
-	for (let offset = 0; offset + 512 <= archive.length && archive[offset];) {
-		const path = [text(offset + 345, 155), text(offset, 100)].filter(Boolean).join("/");
-		const size = parseInt(text(offset + 124, 12), 8);
-		const type = text(offset + 156, 1);
-		const content = archive.subarray(offset + 512, offset + 512 + size);
-		offset += 512 + Math.ceil(size / 512) * 512;
-
-		if (isAbsolute(path) || path.split(/[/\\]/).includes("..")) {
-			throw new CommandError(`The starter project has an invalid file path: ${path}`);
-		}
-		if (type === "5") continue;
-		if (type !== "0" && type !== "") {
-			throw new CommandError(`The starter project has an unsupported entry: ${path}`);
-		}
-		await mkdir(dirname(path), { recursive: true });
-		await writeFile(path, content, { flag: "wx" }).catch((error) => {
-			if (error.code !== "EEXIST") throw error;
-		});
+	try {
+		await extractTarGzip(archive, appendTrailingSlash(pathToFileURL(process.cwd())));
+	} catch (error) {
+		throw new CommandError(
+			`The starter project could not be extracted: ${(error as Error).message}`,
+		);
 	}
 }
 
