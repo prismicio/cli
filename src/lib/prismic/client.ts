@@ -95,13 +95,18 @@ export async function getUserProfile(config: Config): Promise<Profile> {
 	});
 }
 
-export async function isGuestClaimed(config: { token: string; apiUrl: URL }): Promise<boolean> {
+export async function getGuestStatus(config: {
+	token: string | undefined;
+	apiUrl: URL;
+	onUnauthorized?: RequestOptions["onUnauthorized"];
+}): Promise<string | undefined> {
 	const url = new URL("user/profile", config.apiUrl);
 	const profile = await request(url, {
 		headers: { Authorization: `Bearer ${config.token}` },
+		onUnauthorized: config.onUnauthorized,
 		schema: z.object({ guest: z.optional(z.object({ status: z.string() })) }),
 	});
-	return profile.guest?.status === "claimed";
+	return profile.guest?.status;
 }
 
 export async function getUserRepositories(

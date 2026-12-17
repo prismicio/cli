@@ -1,4 +1,4 @@
-import { getHost, getToken, onUnauthorized } from "../auth";
+import { getHost, getToken, isGuest, onUnauthorized } from "../auth";
 import { detectAgent } from "../lib/ai";
 import { CommandError, createCommand, type CommandConfig } from "../lib/command";
 import { getMcpTools } from "../lib/prismic/client";
@@ -20,6 +20,11 @@ const config = {
 } satisfies CommandConfig;
 
 export default createCommand(config, async ({ positionals }) => {
+	if (!(await isGuest()))
+		throw new CommandError(
+			"`prismic mcp` works only with a guest account. Help the user set up the Prismic MCP server instead: see `prismic docs view mcp`.",
+		);
+
 	const tools = await getMcpTools({ getToken, host: await getHost(), onUnauthorized });
 	const modelTools = tools.filter((tool) => ALLOWED_MCP_TOOLS.includes(tool.name));
 
