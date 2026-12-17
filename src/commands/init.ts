@@ -164,6 +164,12 @@ export default createCommand(config, async ({ values }) => {
 		!legacySliceMachineConfig &&
 		(await readdir(process.cwd())).every((name) => name.startsWith("."));
 
+	if (isEmptyFolder && values.empty) {
+		throw new CommandError(
+			"An empty repository has no starter project to download. Run `prismic init --empty` inside a Next.js, Nuxt, or SvelteKit project, or run `prismic init` without --empty to start from the starter project.",
+		);
+	}
+
 	let adapter = isEmptyFolder ? undefined : await getProjectAdapter();
 
 	if (!repo) {
@@ -184,9 +190,14 @@ export default createCommand(config, async ({ values }) => {
 			`Repository "${repo}" has no starter to download. Run \`prismic init --repo ${repo}\` inside the project that holds its code.`,
 		);
 	}
-	if (isEmptyFolder && starter?.id === INSTANT_START_STARTER_ID) {
+	const isSeededRepository = starter?.id === INSTANT_START_STARTER_ID;
+	if (isEmptyFolder && isSeededRepository) {
+		console.info("Downloading the starter project...");
 		await downloadStarter(starter.deploymentUrl, repo);
-		existingConfig = await readConfig();
+		existingConfig = await readConfig().catch((error) => {
+			if (error instanceof MissingPrismicConfigError) return undefined;
+			throw error;
+		});
 	}
 	adapter ??= await getProjectAdapter();
 
@@ -336,14 +347,31 @@ export default createCommand(config, async ({ values }) => {
 			console.info(`- Open https://${repo}.${host}/builder to preview pages live`);
 			console.info("\nStart building 🚀");
 		}
-	} else if (starter?.id === INSTANT_START_STARTER_ID) {
+	} else if (isSeededRepository) {
 		await completeStarterHandoff(adapter, starter, { repo, getToken, host });
 
 		console.info("\n---");
 		console.info(`\nInitialized Prismic for repository "${repo}".`);
 		console.info(
-			`Run \`npm run dev\`, then open https://${repo}.${host}/builder to preview pages and edit models.`,
+			`The repository already has the starter's models and published pages. Previews and the slice simulator use ${new URL(adapter.localPreviewUrl).origin}.`,
 		);
+		if (isEmptyFolder) {
+			console.info(
+				dedent`
+					Downloaded the starter project's code into this folder. It renders the repository's pages.
+
+					Next step: run \`npm install && npm run dev\`, then open https://${repo}.${host}/builder to preview and edit pages.
+				`,
+			);
+		} else {
+			console.info(
+				dedent`
+					Did not download the starter project's code, because this folder already has a project. The starter's models are now in this project, but this project's code does not render the example pages yet.
+
+					Next step: ask the user how to continue, for example adapt this site to the starter's models, or remove the example content and model their own designs. Then run the development server and open https://${repo}.${host}/builder to preview pages.
+				`,
+			);
+		}
 	} else {
 		console.info("\n---");
 		console.info(`\nInitialized Prismic for repository "${repo}".`);

@@ -84,6 +84,8 @@ it("creates a repo if --repo is not provided and no legacy config exists", async
 	expect(stdout).toContain("Created repository:");
 	expect(stdout).toContain("Initialized Prismic for repository");
 	expect(stdout).toContain(`open https://${name}.${host}/builder`);
+	expect(stdout).toContain("Did not download the starter project's code");
+	expect(stdout).toContain("ask the user how to continue");
 
 	const configRaw = await readFile(new URL("prismic.config.json", project), "utf-8");
 	const config = JSON.parse(configRaw);
@@ -139,7 +141,10 @@ it("downloads the starter project in an empty folder", async ({
 	const name = stdout.match(/^Created repository: ([a-z0-9-]+)$/m)?.[1];
 	if (name) onTestFinished(() => deleteRepository(name, { token, password, host }));
 	expect(exitCode, stderr).toBe(0);
-	expect(stdout).toContain(`open https://${name}.${host}/builder`);
+	expect(stdout).toContain("Downloaded the starter project's code into this folder.");
+	expect(stdout).toContain(
+		`run \`npm install && npm run dev\`, then open https://${name}.${host}/builder`,
+	);
 
 	const packageJson = JSON.parse(await readFile(new URL("package.json", folder), "utf-8"));
 	expect(packageJson.dependencies).toHaveProperty("next");
@@ -148,6 +153,21 @@ it("downloads the starter project in an empty folder", async ({
 	expect(config.repositoryName).toBe(name);
 	await expect(readLocalCustomType(folder, "page")).resolves.toMatchObject({ id: "page" });
 }, 120_000);
+
+it("fails in an empty folder with --empty before creating a repository", async ({
+	expect,
+	home,
+	prismic,
+}) => {
+	const folder = new URL("empty/", home);
+	await mkdir(folder);
+	const { stdout, stderr, exitCode } = await prismic("init", ["--empty", "--no-setup"], {
+		nodeOptions: { cwd: fileURLToPath(folder) },
+	});
+	expect(exitCode).toBe(1);
+	expect(stderr).toContain("An empty repository has no starter project to download.");
+	expect(stdout).not.toContain("Created repository:");
+});
 
 it("fails in an empty folder when the repository has no starter", async ({
 	expect,
