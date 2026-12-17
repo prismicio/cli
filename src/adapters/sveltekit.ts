@@ -13,6 +13,7 @@ import {
 	writeFileIfMissing,
 } from ".";
 import { getHost } from "../auth";
+import { DEFAULT_PRISMIC_HOST } from "../env";
 import { exists, writeFileRecursive } from "../lib/file";
 import { addDependencies, getNpmPackageVersion } from "../lib/packageJson";
 import { dedent, formatObjectKey } from "../lib/string";
@@ -108,7 +109,7 @@ export class SvelteKitAdapter extends Adapter {
 		if (returnsRepositoryName) {
 			await writeFileIfMissing(
 				new URL("src/routes/+layout.svelte", projectRoot),
-				rootLayoutTemplate(),
+				rootLayoutTemplate({ host: await getHost() }),
 			);
 		}
 		await deleteStarterHomePage();
@@ -179,6 +180,8 @@ export class SvelteKitAdapter extends Adapter {
 	private async getPreviewStep(): Promise<string | undefined> {
 		if (await checkSourceContains("PrismicPreview")) return;
 
+		const host = await getHost();
+		const hostProp = host === DEFAULT_PRISMIC_HOST ? "" : ` host="${host}"`;
 		// The layout reads repositoryName from the server layout's data.
 		const serverLayoutPath =
 			(await findSourceFile("src/routes/+layout.server")) ??
@@ -208,7 +211,7 @@ export class SvelteKitAdapter extends Adapter {
 				  </script>
 
 				  {@render children()}
-				+ <PrismicPreview repositoryName={data.repositoryName} />
+				+ <PrismicPreview repositoryName={data.repositoryName}${hostProp} />
 			`,
 			serverLayoutStep,
 			"Run `prismic docs view sveltekit` for details.",

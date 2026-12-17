@@ -80,6 +80,7 @@ export class SvelteKit2Adapter extends SvelteKitAdapter {
 		if (returnsRepositoryName) {
 			await writeFileIfMissing(
 				new URL("src/routes/+layout.svelte", projectRoot),
+				// @prismicio/svelte v2's PrismicPreview has no host prop.
 				rootLayoutTemplate(),
 			);
 		}

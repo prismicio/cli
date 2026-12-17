@@ -10,7 +10,7 @@ export function prismicIOFileTemplate(options: { typescript: boolean; host: stri
 		host === DEFAULT_PRISMIC_HOST
 			? "routes: prismicConfig.routes,"
 			: dedent`
-				documentAPIEndpoint: \`https://\${repositoryName}.cdn.${host}/api/v2/\`,
+				host: "${host}",
 				routes: prismicConfig.routes,
 			`;
 
@@ -166,7 +166,11 @@ export function layoutServerTemplate({ extension }: { extension: string }): stri
 	`;
 }
 
-export function rootLayoutTemplate(): string {
+export function rootLayoutTemplate({
+	host = DEFAULT_PRISMIC_HOST,
+}: { host?: string } = {}): string {
+	const hostProp = host === DEFAULT_PRISMIC_HOST ? "" : ` host="${host}"`;
+
 	return dedent`
 		<script>
 			import { isFilled, asImageSrc } from '@prismicio/client';
@@ -188,7 +192,7 @@ export function rootLayoutTemplate(): string {
 			{/if}
 		</svelte:head>
 		{@render children()}
-		<PrismicPreview repositoryName={data.repositoryName} />
+		<PrismicPreview repositoryName={data.repositoryName}${hostProp} />
 	`;
 }
 

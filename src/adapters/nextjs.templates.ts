@@ -381,7 +381,7 @@ export function prismicIOFileTemplate({
 		host === DEFAULT_PRISMIC_HOST
 			? "routes: prismicConfig.routes,"
 			: dedent`
-				documentAPIEndpoint: \`https://\${repositoryName}.cdn.${host}/api/v2/\`,
+				host: "${host}",
 				routes: prismicConfig.routes,
 			`;
 

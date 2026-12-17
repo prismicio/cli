@@ -13,6 +13,7 @@ import {
 	writeFileIfMissing,
 } from ".";
 import { getHost } from "../auth";
+import { DEFAULT_PRISMIC_HOST } from "../env";
 import { exists, writeFileRecursive } from "../lib/file";
 import { addDependencies, getInstalledMajor, getNpmPackageVersion } from "../lib/packageJson";
 import { dedent, formatObjectKey } from "../lib/string";
@@ -114,6 +115,8 @@ export class NextJsAdapter extends Adapter {
 		if (await checkSourceContains("PrismicPreview")) return;
 
 		const sourceDirectory = (await checkHasSrc()) ? "src/" : "";
+		const host = await getHost();
+		const hostProp = host === DEFAULT_PRISMIC_HOST ? "" : ` host="${host}"`;
 		const extension = `${await getJsFileExtension()}x`;
 
 		if (await checkUsesAppRouter()) {
@@ -132,7 +135,7 @@ export class NextJsAdapter extends Adapter {
 				    return (
 				      <html lang="en">
 				        <body>{children}</body>
-				+       <PrismicPreview repositoryName={repositoryName} />
+				+       <PrismicPreview repositoryName={repositoryName}${hostProp} />
 				      </html>
 				    );
 				  }
@@ -156,7 +159,7 @@ export class NextJsAdapter extends Adapter {
 			    return (
 			+     <>
 			        <Component {...pageProps} />
-			+       <PrismicPreview repositoryName={repositoryName} />
+			+       <PrismicPreview repositoryName={repositoryName}${hostProp} />
 			+     </>
 			    );
 			  }
