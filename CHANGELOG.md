@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.35.0](https://github.com/prismicio/cli/compare/v1.34.1...v1.35.0) (2026-12-17)
+
+
+### Features
+
+* generate the host option for projects on any Prismic host ([#551](https://github.com/prismicio/cli/issues/551)) ([585e28c](https://github.com/prismicio/cli/commit/585e28c1dbb96da517ead08807e0efc155a7ff1c))
+
 ## [1.34.1](https://github.com/prismicio/cli/compare/v1.34.0...v1.34.1) (2026-12-15)
 
 
