@@ -1,4 +1,4 @@
-import { chmod, readFile } from "node:fs/promises";
+import { chmod, readFile, writeFile } from "node:fs/promises";
 
 import { captureOutput, it, waitForLoginPrompt } from "./it";
 
@@ -29,6 +29,14 @@ it("doesn't send a login's token to another host", async ({ expect, prismic, log
 	});
 	expect(exitCode).not.toBe(0);
 	expect(stderr).toContain("Not logged in. Run `prismic login` first.");
+});
+
+it("ignores an invalid project config", async ({ expect, prismic, login, project }) => {
+	const { email } = await login();
+	await writeFile(new URL("prismic.config.json", project), JSON.stringify({ routes: "bad" }));
+	const { stdout, stderr, exitCode } = await prismic("whoami");
+	expect(exitCode, stderr).toBe(0);
+	expect(stdout).toContain(email);
 });
 
 it("reports invalid PRISMIC_TOKEN", async ({ expect, prismic, logout }) => {

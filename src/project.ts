@@ -22,6 +22,7 @@ type Route = z.infer<typeof RouteSchema>;
 
 const ConfigSchema = z.object({
 	repositoryName: z.string(),
+	host: z.optional(z.string()),
 	documentAPIEndpoint: z.optional(z.url()),
 	libraries: z.optional(z.array(z.string())),
 	routes: z.optional(z.array(RouteSchema)),
@@ -95,14 +96,6 @@ export async function addRoute(pageType: DynamicCustomTypeModel): Promise<void> 
 	const newRoute: Route = { type: pageType.id, path };
 	const newRoutes = [...routes, newRoute].sort((a, b) => a.type.localeCompare(b.type));
 	await updateConfig({ routes: newRoutes });
-}
-
-export async function updateRoute(pageType: DynamicCustomTypeModel): Promise<void> {
-	if (pageType.format === "page") {
-		await addRoute(pageType);
-	} else {
-		await removeRoute(pageType.id);
-	}
 }
 
 export async function removeRoute(id: string): Promise<void> {

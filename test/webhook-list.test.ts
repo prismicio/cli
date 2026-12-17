@@ -42,3 +42,10 @@ it("renews a token the repository rejects, and continues without a login", async
 	expect(output()).not.toContain("Open this URL");
 	expect(auth0.requestsTo("/oauth/token")).toHaveLength(1);
 });
+
+it("names the host when a repository is not found", async ({ expect, prismic, host }) => {
+	const repo = `nonexistent-${crypto.randomUUID()}`;
+	const { stderr, exitCode } = await prismic("webhook", ["list", "--repo", repo]);
+	expect(exitCode).toBe(1);
+	expect(stderr).toContain(`Repository "${repo}" not found on ${host}.`);
+});

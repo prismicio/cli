@@ -30,13 +30,13 @@ describe("with an isolated repository", () => {
 	});
 });
 
-it("does not log in when the repository is not accessible", async ({ expect, prismic }) => {
+it("does not log in when the repository is not accessible", async ({ expect, prismic, host }) => {
 	const { stderr, exitCode } = await prismic(
 		"locale",
 		["list", "--repo", "nonexistent-repo-xyz-12345"],
 		{ nodeOptions: { env: { CI: "" } } },
 	);
 	expect(exitCode).toBe(1);
-	expect(stderr).toContain("You do not have access to this repository");
+	expect(stderr).toContain(`You do not have access to this repository on ${host}.`);
 	expect(stderr).not.toContain("Open this URL");
 });

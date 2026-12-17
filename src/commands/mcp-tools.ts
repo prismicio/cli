@@ -2,11 +2,12 @@ import { getHost, getToken, onUnauthorized } from "../auth";
 import { detectAgent } from "../lib/ai";
 import { CommandError, createCommand, type CommandConfig } from "../lib/command";
 import { getMcpTools } from "../lib/prismic/client";
+import { ALLOWED_MCP_TOOLS } from "../lib/prismic/mcp";
 
 const config = {
 	name: "prismic mcp tools",
 	description: `
-		List the Prismic MCP server's tool names.
+		List the Prismic MCP server's tool names that \`prismic mcp\` can call.
 
 		With names, print each tool's definition, with its input JSON schema, as one
 		JSON line. Load a tool's definition before you call it.
@@ -20,8 +21,7 @@ const config = {
 
 export default createCommand(config, async ({ positionals }) => {
 	const tools = await getMcpTools({ getToken, host: await getHost(), onUnauthorized });
-	// MCP Apps hide their UI-only tools from models.
-	const modelTools = tools.filter((tool) => tool._meta?.ui?.visibility?.includes("model") ?? true);
+	const modelTools = tools.filter((tool) => ALLOWED_MCP_TOOLS.includes(tool.name));
 
 	if (positionals.length === 0) {
 		for (const tool of modelTools) console.info(tool.name);
@@ -29,7 +29,9 @@ export default createCommand(config, async ({ positionals }) => {
 			"Load a tool's definition before calling it: prismic mcp tools <name> [<name>...]",
 		);
 		if (detectAgent()) {
-			console.warn("For future sessions, set up the Prismic MCP server: see `prismic mcp --help`.");
+			console.warn(
+				"For future sessions, set up the Prismic MCP server: see `prismic docs view mcp`.",
+			);
 		}
 		return;
 	}
@@ -37,6 +39,9 @@ export default createCommand(config, async ({ positionals }) => {
 	const unknown = positionals.filter((name) => !modelTools.some((tool) => tool.name === name));
 	if (unknown.length > 0) {
 		const messages = unknown.map((name) => {
+			if (tools.some((tool) => tool.name === name)) {
+				return `${name} isn't available through \`prismic mcp\`.`;
+			}
 			const words = name.toLowerCase().split(/[_-]/).filter(Boolean);
 			const matches = modelTools
 				.map((tool) => ({
@@ -54,6 +59,11 @@ export default createCommand(config, async ({ positionals }) => {
 				? `Unknown tool: ${name}. Close matches: ${matches.join(", ")}`
 				: `Unknown tool: ${name}`;
 		});
+		if (messages.some((message) => !message.includes("Close matches"))) {
+			messages.push(
+				"Use the Prismic CLI, or set up the Prismic MCP server: see `prismic docs view mcp`.",
+			);
+		}
 		throw new CommandError(messages.join("\n"));
 	}
 

@@ -1,9 +1,19 @@
 import type { DynamicCustomTypeModel } from "@prismicio/types-internal";
 import { pascalCase } from "change-case";
 
+import { DEFAULT_PRISMIC_HOST } from "../env";
 import { dedent } from "../lib/string";
 
-export function prismicIOFileTemplate({ typescript }: { typescript: boolean }): string {
+export function prismicIOFileTemplate(options: { typescript: boolean; host: string }): string {
+	const { typescript, host } = options;
+	const clientOptions =
+		host === DEFAULT_PRISMIC_HOST
+			? "routes: prismicConfig.routes,"
+			: dedent`
+				host: "${host}",
+				routes: prismicConfig.routes,
+			`;
+
 	if (typescript) {
 		return dedent`
 			import { createClient as baseCreateClient } from "@prismicio/client";
@@ -25,7 +35,7 @@ export function prismicIOFileTemplate({ typescript }: { typescript: boolean }): 
 			 */
 			export const createClient = ({ cookies, ...config }: CreateClientConfig = {}) => {
 				const client = baseCreateClient(repositoryName, {
-					routes: prismicConfig.routes,
+					${clientOptions}
 					...config,
 				});
 
@@ -56,7 +66,7 @@ export function prismicIOFileTemplate({ typescript }: { typescript: boolean }): 
 		 */
 		export const createClient = ({ cookies, ...config } = {}) => {
 			const client = baseCreateClient(repositoryName, {
-				routes: prismicConfig.routes,
+				${clientOptions}
 				...config,
 			});
 
@@ -156,7 +166,11 @@ export function layoutServerTemplate({ extension }: { extension: string }): stri
 	`;
 }
 
-export function rootLayoutTemplate(): string {
+export function rootLayoutTemplate({
+	host = DEFAULT_PRISMIC_HOST,
+}: { host?: string } = {}): string {
+	const hostProp = host === DEFAULT_PRISMIC_HOST ? "" : ` host="${host}"`;
+
 	return dedent`
 		<script>
 			import { isFilled, asImageSrc } from '@prismicio/client';
@@ -178,7 +192,7 @@ export function rootLayoutTemplate(): string {
 			{/if}
 		</svelte:head>
 		{@render children()}
-		<PrismicPreview repositoryName={data.repositoryName} />
+		<PrismicPreview repositoryName={data.repositoryName}${hostProp} />
 	`;
 }
 

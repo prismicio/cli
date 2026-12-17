@@ -1,4 +1,4 @@
-import { readFile } from "node:fs/promises";
+import { readFile, rm } from "node:fs/promises";
 import { posix, relative } from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -12,6 +12,8 @@ import {
 	type PageFile,
 	writeFileIfMissing,
 } from ".";
+import { getHost } from "../auth";
+import { DEFAULT_PRISMIC_HOST } from "../env";
 import { exists, writeFileRecursive } from "../lib/file";
 import { addDependencies, getInstalledMajor, getNpmPackageVersion } from "../lib/packageJson";
 import { dedent, formatObjectKey } from "../lib/string";
@@ -59,6 +61,7 @@ export class NextJsAdapter extends Adapter {
 				appRouter,
 				cacheComponents,
 				hasSrcDirectory: await checkHasSrc(),
+				host: await getHost(),
 			}),
 		);
 		const sliceSimulatorPath = new URL(
@@ -105,12 +108,15 @@ export class NextJsAdapter extends Adapter {
 				revalidateRouteTemplate({ supportsCacheLife, cacheComponents, typescript }),
 			);
 		}
+		await deleteStarterHomePage();
 	}
 
 	async getSetupInstructions(): Promise<string | undefined> {
 		if (await checkSourceContains("PrismicPreview")) return;
 
 		const sourceDirectory = (await checkHasSrc()) ? "src/" : "";
+		const host = await getHost();
+		const hostProp = host === DEFAULT_PRISMIC_HOST ? "" : ` host="${host}"`;
 		const extension = `${await getJsFileExtension()}x`;
 
 		if (await checkUsesAppRouter()) {
@@ -129,7 +135,7 @@ export class NextJsAdapter extends Adapter {
 				    return (
 				      <html lang="en">
 				        <body>{children}</body>
-				+       <PrismicPreview repositoryName={repositoryName} />
+				+       <PrismicPreview repositoryName={repositoryName}${hostProp} />
 				      </html>
 				    );
 				  }
@@ -153,7 +159,7 @@ export class NextJsAdapter extends Adapter {
 			    return (
 			+     <>
 			        <Component {...pageProps} />
-			+       <PrismicPreview repositoryName={repositoryName} />
+			+       <PrismicPreview repositoryName={repositoryName}${hostProp} />
 			+     </>
 			    );
 			  }
@@ -220,6 +226,36 @@ export class NextJsAdapter extends Adapter {
 				contents: pageTemplate({ model, routePath, typescript, appRouter, cacheComponents }),
 			},
 		];
+	}
+}
+
+// A create-next-app home page keeps these lines and imports until someone builds on it.
+const STARTER_HOME_PAGE =
+	/get started by editing|to get started, edit the|<main>\s*<div>hello world!<\/div>\s*<\/main>/i;
+const STARTER_IMPORTS = [
+	"next/head",
+	"next/image",
+	"next/font/google",
+	"next/font/local",
+	"./page.module.css",
+	"@/styles/Home.module.css",
+];
+
+async function deleteStarterHomePage(): Promise<void> {
+	const sourceRoot = await getSourceRoot();
+	const basename = (await checkUsesAppRouter()) ? "app/page" : "pages/index";
+	for (const extension of ["js", "jsx", "ts", "tsx"]) {
+		const path = new URL(`${basename}.${extension}`, sourceRoot);
+		const contents = await readFile(path, "utf8").catch(() => "");
+		const imports = [...contents.matchAll(/(?:from|import)\s+["']([^"']+)["']/g)].map(
+			([, from]) => from,
+		);
+		if (
+			STARTER_HOME_PAGE.test(contents) &&
+			imports.every((from) => STARTER_IMPORTS.includes(from))
+		) {
+			await rm(path);
+		}
 	}
 }
 

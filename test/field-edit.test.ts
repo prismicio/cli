@@ -1,3 +1,5 @@
+import { writeFile } from "node:fs/promises";
+
 import {
 	buildCustomType,
 	buildSlice,
@@ -64,6 +66,30 @@ it("edits a field label on a custom type", async ({ expect, prismic, project }) 
 		type: "StructuredText",
 		config: { label: "Page Title" },
 	});
+});
+
+it("keeps a custom type's route", async ({ expect, prismic, project, repo }) => {
+	const customType = buildCustomType({
+		json: { Main: { title: { type: "Text", config: { label: "Title" } } } },
+	});
+	await writeLocalCustomType(project, customType);
+	const route = { type: customType.id, path: "/:uid" };
+	await writeFile(
+		new URL("prismic.config.json", project),
+		JSON.stringify({ repositoryName: repo, routes: [route] }),
+	);
+
+	const { stderr, exitCode } = await prismic("field", [
+		"edit",
+		"title",
+		"--from-type",
+		customType.id,
+		"--label",
+		"Heading",
+	]);
+	expect(exitCode, stderr).toBe(0);
+
+	await expect(project).toHaveRoute(route);
 });
 
 it("edits rich text labels", async ({ expect, prismic, project }) => {

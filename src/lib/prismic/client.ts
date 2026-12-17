@@ -151,7 +151,7 @@ export async function getRepository(config: RepositoryConfig): Promise<Repositor
 		headers: await getRepositoryHeaders(config),
 		onUnauthorized: config.onUnauthorized,
 		schema: RepositorySchema,
-		notFoundMessage: `Repository not found: ${config.repo}`,
+		notFoundMessage: `Repository "${config.repo}" not found on ${config.host}.`,
 	});
 }
 
@@ -166,7 +166,7 @@ export async function enableTypeBuilder(
 		json: { framework },
 		headers: await getRepositoryHeaders(config),
 		onUnauthorized: config.onUnauthorized,
-		notFoundMessage: `Repository not found: ${config.repo}`,
+		notFoundMessage: `Repository "${config.repo}" not found on ${config.host}.`,
 	});
 }
 
@@ -237,7 +237,7 @@ export async function getCustomTypes(config: CustomTypesConfig): Promise<Dynamic
 	return request<DynamicCustomTypeModel[]>(url, {
 		headers: await getRepositoryHeaders(config),
 		onUnauthorized: config.onUnauthorized,
-		notFoundMessage: `Repository not found: ${config.repo}`,
+		notFoundMessage: `Repository "${config.repo}" not found on ${config.host}.`,
 	});
 }
 
@@ -247,7 +247,7 @@ export async function getSlices(config: CustomTypesConfig): Promise<SharedSliceM
 	return request<SharedSliceModel[]>(url, {
 		headers: await getRepositoryHeaders(config),
 		onUnauthorized: config.onUnauthorized,
-		notFoundMessage: `Repository not found: ${config.repo}`,
+		notFoundMessage: `Repository "${config.repo}" not found on ${config.host}.`,
 	});
 }
 
@@ -268,7 +268,7 @@ export async function bulkUpdateModels(
 		json: { changes },
 		headers: await getRepositoryHeaders(config),
 		onUnauthorized: config.onUnauthorized,
-		notFoundMessage: `Repository not found: ${config.repo}`,
+		notFoundMessage: `Repository "${config.repo}" not found on ${config.host}.`,
 		unknownErrorMessage: "Failed to update models",
 	});
 }
@@ -389,7 +389,7 @@ export async function getLocales(config: RepositoryConfig): Promise<{ results: L
 		headers: { Authorization: `Bearer ${await config.getToken()}` },
 		onUnauthorized: config.onUnauthorized,
 		schema: z.object({ results: z.array(LocaleSchema) }),
-		notFoundMessage: `Repository not found: ${config.repo}`,
+		notFoundMessage: `Repository "${config.repo}" not found on ${config.host}.`,
 		unknownErrorMessage: "Failed to load locales",
 	});
 }
@@ -410,7 +410,7 @@ export async function upsertLocale(
 		headers: { Authorization: `Bearer ${await config.getToken()}` },
 		onUnauthorized: config.onUnauthorized,
 		schema: LocaleSchema,
-		notFoundMessage: `Repository not found: ${config.repo}`,
+		notFoundMessage: `Repository "${config.repo}" not found on ${config.host}.`,
 		unknownErrorMessage: "Failed to save locale",
 	});
 }
@@ -451,7 +451,7 @@ export async function getPreviews(config: RepositoryConfig): Promise<{ results: 
 		headers: { Authorization: `Bearer ${await config.getToken()}` },
 		onUnauthorized: config.onUnauthorized,
 		schema: z.object({ results: z.array(PreviewSchema) }),
-		notFoundMessage: `Repository not found: ${config.repo}`,
+		notFoundMessage: `Repository "${config.repo}" not found on ${config.host}.`,
 		unknownErrorMessage: "Failed to load previews",
 	});
 }
@@ -474,7 +474,7 @@ export async function addPreview(
 		},
 		headers: { Authorization: `Bearer ${await config.getToken()}` },
 		onUnauthorized: config.onUnauthorized,
-		notFoundMessage: `Repository not found: ${config.repo}`,
+		notFoundMessage: `Repository "${config.repo}" not found on ${config.host}.`,
 		unknownErrorMessage: "Failed to add preview",
 	});
 }
@@ -510,7 +510,7 @@ export async function getEnvironments(
 		headers: { Authorization: `Bearer ${await config.getToken()}` },
 		onUnauthorized: config.onUnauthorized,
 		schema: z.object({ results: z.array(EnvironmentSchema) }),
-		notFoundMessage: `Repository not found: ${config.repo}`,
+		notFoundMessage: `Repository "${config.repo}" not found on ${config.host}.`,
 	});
 }
 
@@ -522,7 +522,7 @@ export async function getSimulatorUrl(
 		headers: { Authorization: `Bearer ${await config.getToken()}` },
 		onUnauthorized: config.onUnauthorized,
 		schema: z.object({ simulator_url: z.optional(z.string()) }),
-		notFoundMessage: `Repository not found: ${config.repo}`,
+		notFoundMessage: `Repository "${config.repo}" not found on ${config.host}.`,
 		unknownErrorMessage: "Failed to load simulator URL",
 	});
 }
@@ -537,7 +537,7 @@ export async function setSimulatorUrl(
 		json: { simulator_url: simulatorUrl },
 		headers: { Authorization: `Bearer ${await config.getToken()}` },
 		onUnauthorized: config.onUnauthorized,
-		notFoundMessage: `Repository not found: ${config.repo}`,
+		notFoundMessage: `Repository "${config.repo}" not found on ${config.host}.`,
 		unknownErrorMessage: "Failed to set simulator URL",
 	});
 }
@@ -553,7 +553,7 @@ export async function getDocumentTotalByCustomType(
 		headers: { Authorization: `Bearer ${await config.getToken()}` },
 		onUnauthorized: config.onUnauthorized,
 		schema: z.object({ total: z.number() }),
-		notFoundMessage: `Repository not found: ${config.repo}`,
+		notFoundMessage: `Repository "${config.repo}" not found on ${config.host}.`,
 	});
 }
 
@@ -568,7 +568,7 @@ export async function createRelease(
 		headers: { Authorization: `Bearer ${await config.getToken()}` },
 		onUnauthorized: config.onUnauthorized,
 		schema: z.looseObject({ id: z.string() }),
-		notFoundMessage: `Repository not found: ${config.repo}`,
+		notFoundMessage: `Repository "${config.repo}" not found on ${config.host}.`,
 		unknownErrorMessage: "Failed to create a release",
 	});
 }
@@ -616,7 +616,7 @@ export async function getWebhooks(config: RepositoryConfig): Promise<Webhook[]> 
 		headers: { Authorization: `Bearer ${await config.getToken()}` },
 		onUnauthorized: config.onUnauthorized,
 		schema: z.array(WebhookSchema),
-		notFoundMessage: `Repository not found: ${config.repo}`,
+		notFoundMessage: `Repository "${config.repo}" not found on ${config.host}.`,
 		unknownErrorMessage: "Failed to load webhooks",
 	});
 }
@@ -635,7 +635,7 @@ export async function createWebhook(
 		body,
 		headers: { Authorization: `Bearer ${await config.getToken()}` },
 		onUnauthorized: config.onUnauthorized,
-		notFoundMessage: `Repository not found: ${config.repo}`,
+		notFoundMessage: `Repository "${config.repo}" not found on ${config.host}.`,
 		unknownErrorMessage: "Failed to create webhook",
 	});
 }
@@ -727,7 +727,7 @@ export async function getOAuthApps(config: RepositoryConfig): Promise<OAuthApp[]
 		headers: { Authorization: `Bearer ${await config.getToken()}` },
 		onUnauthorized: config.onUnauthorized,
 		schema: z.array(OAuthAppSchema),
-		notFoundMessage: `Repository not found: ${config.repo}`,
+		notFoundMessage: `Repository "${config.repo}" not found on ${config.host}.`,
 		unknownErrorMessage: "Failed to load OAuth apps",
 	});
 }
@@ -743,7 +743,7 @@ export async function createOAuthApp(name: string, config: RepositoryConfig): Pr
 		headers: { Authorization: `Bearer ${await config.getToken()}` },
 		onUnauthorized: config.onUnauthorized,
 		schema: OAuthAppSchema,
-		notFoundMessage: `Repository not found: ${config.repo}`,
+		notFoundMessage: `Repository "${config.repo}" not found on ${config.host}.`,
 		unknownErrorMessage: "Failed to create OAuth app",
 	});
 }
@@ -763,7 +763,7 @@ export async function createOAuthAuthorization(
 		headers: { Authorization: `Bearer ${await config.getToken()}` },
 		onUnauthorized: config.onUnauthorized,
 		schema: AccessTokenSchema,
-		notFoundMessage: `Repository not found: ${config.repo}`,
+		notFoundMessage: `Repository "${config.repo}" not found on ${config.host}.`,
 		unknownErrorMessage: "Failed to create token",
 	});
 }
@@ -794,7 +794,7 @@ export async function getWriteTokens(config: RepositoryConfig): Promise<WriteTok
 		headers: { Authorization: `Bearer ${await config.getToken()}` },
 		onUnauthorized: config.onUnauthorized,
 		schema: WriteTokensInfoSchema,
-		notFoundMessage: `Repository not found: ${config.repo}`,
+		notFoundMessage: `Repository "${config.repo}" not found on ${config.host}.`,
 		unknownErrorMessage: "Failed to load write tokens",
 	});
 }
@@ -810,7 +810,7 @@ export async function createWriteToken(
 		headers: { Authorization: `Bearer ${await config.getToken()}` },
 		onUnauthorized: config.onUnauthorized,
 		schema: WriteTokenSchema,
-		notFoundMessage: `Repository not found: ${config.repo}`,
+		notFoundMessage: `Repository "${config.repo}" not found on ${config.host}.`,
 		unknownErrorMessage: "Failed to create write token",
 	});
 }
@@ -840,7 +840,7 @@ export async function getRepositoryApiAccess(
 		headers: { Authorization: `Bearer ${await config.getToken()}` },
 		onUnauthorized: config.onUnauthorized,
 		schema: z.object({ repository: z.object({ api_access: z.string() }) }),
-		notFoundMessage: `Repository not found: ${config.repo}`,
+		notFoundMessage: `Repository "${config.repo}" not found on ${config.host}.`,
 		unknownErrorMessage: "Failed to load repository access",
 	});
 }
@@ -860,7 +860,7 @@ export async function setRepositoryApiAccess(
 		json: { api_access: level },
 		headers: { Authorization: `Bearer ${await config.getToken()}` },
 		onUnauthorized: config.onUnauthorized,
-		notFoundMessage: `Repository not found: ${config.repo}`,
+		notFoundMessage: `Repository "${config.repo}" not found on ${config.host}.`,
 		unknownErrorMessage: "Failed to set repository access",
 	});
 }
@@ -878,7 +878,7 @@ export async function setRepositoryName(
 		headers: { Authorization: `Bearer ${await config.getToken()}` },
 		onUnauthorized: config.onUnauthorized,
 		schema: z.object({ repository: z.object({ name: z.string() }) }),
-		notFoundMessage: `Repository not found: ${config.repo}`,
+		notFoundMessage: `Repository "${config.repo}" not found on ${config.host}.`,
 		unknownErrorMessage: "Failed to set repository name",
 	});
 }
@@ -913,9 +913,6 @@ const McpToolSchema = z.looseObject({
 	name: z.string(),
 	description: z.optional(z.string()),
 	inputSchema: z.unknown(),
-	_meta: z.optional(
-		z.object({ ui: z.optional(z.object({ visibility: z.optional(z.array(z.string())) })) }),
-	),
 });
 type McpTool = z.infer<typeof McpToolSchema>;
 

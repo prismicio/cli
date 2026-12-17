@@ -38,7 +38,6 @@ import {
 	getRepositoryName,
 	readConfig,
 	removeRoute,
-	updateRoute,
 } from "../project";
 
 type ModelMeta<T> = { model: T; modelPath: URL; directory: URL; library: URL };
@@ -273,7 +272,8 @@ export abstract class Adapter {
 	async updateCustomType(model: DynamicCustomTypeModel): Promise<void> {
 		const customType = await this.getCustomType(model.id);
 		await writeFileRecursive(customType.modelPath, stringify(canonicalizeCustomType(model)));
-		await updateRoute(model);
+		if (model.format === "page") await addRoute(model);
+		else if (customType.model.format === "page") await removeRoute(model.id);
 	}
 
 	async deleteCustomType(id: string): Promise<void> {

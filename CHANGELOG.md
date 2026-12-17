@@ -1,5 +1,47 @@
 # Changelog
 
+## [1.35.0](https://github.com/prismicio/cli/compare/v1.34.1...v1.35.0) (2026-12-17)
+
+
+### Features
+
+* generate the host option for projects on any Prismic host ([#551](https://github.com/prismicio/cli/issues/551)) ([585e28c](https://github.com/prismicio/cli/commit/585e28c1dbb96da517ead08807e0efc155a7ff1c))
+
+## [1.34.1](https://github.com/prismicio/cli/compare/v1.34.0...v1.34.1) (2026-12-15)
+
+
+### Bug Fixes
+
+* limit the experimental `prismic mcp` to an allowlist of tools ([#547](https://github.com/prismicio/cli/issues/547)) ([df1adec](https://github.com/prismicio/cli/commit/df1adecbd51345dae0696f8b919cba3511a84328))
+
+## [1.34.0](https://github.com/prismicio/cli/compare/v1.33.0...v1.34.0) (2026-12-15)
+
+
+### Features
+
+* support the EU region ([#537](https://github.com/prismicio/cli/issues/537)) ([100381d](https://github.com/prismicio/cli/commit/100381d80b8c22f100c0c2440d600dadd4e8a1ab))
+
+## [1.33.0](https://github.com/prismicio/cli/compare/v1.32.1...v1.33.0) (2026-12-14)
+
+
+### Features
+
+* name the host in repository errors ([#539](https://github.com/prismicio/cli/issues/539)) ([989e2fb](https://github.com/prismicio/cli/commit/989e2fbfa8f020ee8b821d6602a021b438d92098))
+* **next:** delete the create-next-app starter home page during setup ([#545](https://github.com/prismicio/cli/issues/545)) ([2dd71e4](https://github.com/prismicio/cli/commit/2dd71e4ed7fef58a3b73bb3f9b016025e9397893))
+* point agents to the live page editing guide in help ([#543](https://github.com/prismicio/cli/issues/543)) ([77d5d03](https://github.com/prismicio/cli/commit/77d5d032838e8e5d38e0b5b37b1fc4fafa558137))
+
+
+### Bug Fixes
+
+* show agent guidance in help only to agents ([#542](https://github.com/prismicio/cli/issues/542)) ([827d296](https://github.com/prismicio/cli/commit/827d2960ac85d35eac74e19d7592cf20878072df))
+
+## [1.32.1](https://github.com/prismicio/cli/compare/v1.32.0...v1.32.1) (2026-12-09)
+
+
+### Bug Fixes
+
+* keep a custom type's route when editing it ([#533](https://github.com/prismicio/cli/issues/533)) ([c0051be](https://github.com/prismicio/cli/commit/c0051beffb82ce58517222f60c057ab0fb9b6e02))
+
 ## [1.32.0](https://github.com/prismicio/cli/compare/v1.31.0...v1.32.0) (2026-12-03)
 
 
