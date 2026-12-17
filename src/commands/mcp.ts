@@ -5,11 +5,12 @@ import mcpTools from "./mcp-tools";
 export default createCommandRouter({
 	name: "prismic mcp",
 	description: `
-		Use some of the Prismic MCP server's tools with your CLI login.
+		Use some of the Prismic MCP server's tools with a guest account's CLI login.
 
 		For coding agents that can't use the Prismic MCP server's tools in this
-		session. If its tools are available, use them instead. For all tools, set
-		up the Prismic MCP server: see \`prismic docs view mcp\`.
+		session. If its tools are available, use them instead. With a Prismic
+		account, or for all tools, set up the Prismic MCP server: see
+		\`prismic docs view mcp\`.
 
 		@experimental - This command may change or be removed in any release and does not follow semver.
 	`,

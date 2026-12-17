@@ -29,7 +29,7 @@ import {
 import { openBrowser } from "./lib/browser";
 import { CommandError } from "./lib/command";
 import { type Lock, LockTimeoutError } from "./lib/lock";
-import { createGuest, getUserProfile, isGuestClaimed, validateToken } from "./lib/prismic/client";
+import { createGuest, getGuestStatus, getUserProfile, validateToken } from "./lib/prismic/client";
 import { ForbiddenRequestError, UnauthorizedRequestError } from "./lib/request";
 import { dedent } from "./lib/string";
 import { appendTrailingSlash } from "./lib/url";
@@ -293,6 +293,12 @@ export async function logIn(options: { browser?: boolean } = {}): Promise<string
 	return token;
 }
 
+// Asks Prismic: the saved login can be edited, and PRISMIC_TOKEN can be anyone's.
+export async function isGuest(): Promise<boolean> {
+	const apiUrl = getApiUrl(await getHost());
+	return Boolean(await getGuestStatus({ token: await getToken(), apiUrl, onUnauthorized }));
+}
+
 export async function getGuest(): Promise<Guest | undefined> {
 	if (env.PRISMIC_TOKEN) return;
 	const guest = await readGuest();
@@ -318,7 +324,8 @@ async function endGuestIfOver(): Promise<void> {
 	if (!deleted) {
 		const token = await getSessionToken();
 		const apiUrl = getApiUrl(await getHost());
-		if (!token || !(await isGuestClaimed({ token, apiUrl }).catch(() => false))) return;
+		if (!token || (await getGuestStatus({ token, apiUrl }).catch(() => undefined)) !== "claimed")
+			return;
 	}
 	await withCredentialsLock(async (lock) => {
 		const { login } = await readCredentials();
@@ -351,7 +358,8 @@ export async function printParkedGuest(): Promise<void> {
 				const apiUrl = getApiUrl(host);
 				const claimed =
 					tokens &&
-					(await isGuestClaimed({ token: tokens.accessToken, apiUrl }).catch(() => false));
+					(await getGuestStatus({ token: tokens.accessToken, apiUrl }).catch(() => undefined)) ===
+						"claimed";
 				// Auth0 may have rotated its token.
 				if (tokens && !claimed) guest = { ...parked, refreshToken: tokens.refreshToken };
 			} catch {
