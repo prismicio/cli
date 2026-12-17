@@ -30,7 +30,8 @@ const config = {
 			type: "string",
 			short: "l",
 			description: "Master locale for the new repository",
-			deprecated: "New repositories use the starter's locale, en-us.",
+			deprecated:
+				"New repositories use the starter's locale, en-us. To add a locale, run `prismic locale add <code>`.",
 		},
 		framework: {
 			type: "string",
