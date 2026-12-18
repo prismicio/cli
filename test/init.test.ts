@@ -83,8 +83,7 @@ it("creates a repo if --repo is not provided and no legacy config exists", async
 	expect(exitCode, stderr).toBe(0);
 	expect(stdout).toContain("Created repository:");
 	expect(stdout).toContain("Initialized Prismic for repository");
-	expect(stdout).toContain(`open https://${name}.${host}/builder`);
-	expect(stdout).toContain("ask the user how to continue");
+	expect(stdout).toContain("Previews and the slice simulator use http://localhost:3000.");
 
 	const configRaw = await readFile(new URL("prismic.config.json", project), "utf-8");
 	const config = JSON.parse(configRaw);

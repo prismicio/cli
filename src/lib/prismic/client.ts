@@ -3,7 +3,6 @@ import { createHash } from "node:crypto";
 import type { DynamicCustomTypeModel, SharedSliceModel } from "@prismicio/types-internal";
 import * as z from "zod/mini";
 
-import { env } from "../../env";
 import { CommandError } from "../command";
 import { BadRequestError, request, UnknownRequestError, type RequestOptions } from "../request";
 import { appendTrailingSlash, isSubdomain } from "../url";
@@ -30,12 +29,6 @@ export async function validateToken(
 		headers: token ? { Authorization: `Bearer ${token}` } : undefined,
 		schema: SessionSchema,
 	});
-}
-
-// Obelix pull request stages serve every service under a path prefix.
-export function getApiInternalUrl(host: string, service = ""): URL {
-	const stage = env.PRISMIC_STAGE ? `${env.PRISMIC_STAGE}/` : "";
-	return new URL(`https://api.internal.${host}/${stage}${service}`);
 }
 
 function getAuthServiceUrl(host: string): URL {
@@ -125,7 +118,7 @@ export async function getUserRepositories(
 }
 
 function getUserServiceUrl(host: string): URL {
-	return getApiInternalUrl(host);
+	return new URL(`https://api.internal.${host}/`);
 }
 
 const RepositorySchema = z.object({
@@ -226,7 +219,7 @@ export async function createRepository(
 }
 
 function getRepositoryServiceUrl(host: string): URL {
-	return getApiInternalUrl(host, "repository/");
+	return new URL(`https://api.internal.${host}/repository/`);
 }
 
 export type CustomTypesConfig = RepositoryConfig & { releaseId?: string };
@@ -370,7 +363,7 @@ export class UnsupportedFileTypeError extends Error {
 }
 
 function getScreenshotServiceUrl(host: string): URL {
-	return getApiInternalUrl(host, "screenshot/");
+	return new URL(`https://api.internal.${host}/screenshot/`);
 }
 
 const LocaleSchema = z.object({
@@ -431,7 +424,7 @@ export async function deleteLocale(code: string, config: RepositoryConfig): Prom
 }
 
 function getLocaleServiceUrl(host: string): URL {
-	return getApiInternalUrl(host, "locale/");
+	return new URL(`https://api.internal.${host}/locale/`);
 }
 
 const PreviewSchema = z.object({
@@ -992,8 +985,7 @@ export class McpError extends Error {
 }
 
 function getMcpServiceUrl(host: string): URL {
-	const subdomain = env.PRISMIC_STAGE ? `${env.PRISMIC_STAGE}-mcp` : "mcp";
-	return new URL(`https://${subdomain}.${host}/mcp`);
+	return new URL(`https://mcp.${host}/mcp`);
 }
 
 // Documentation is only published at prismic.io; the host option exists for

@@ -339,14 +339,7 @@ export default createCommand(config, async ({ values }) => {
 		console.info("\n---");
 		console.info(`\nInitialized Prismic for repository "${repo}".`);
 		console.info(
-			`The repository already has the starter's models and published pages. Previews and the slice simulator use ${new URL(adapter.localPreviewUrl).origin}.`,
-		);
-		console.info(
-			dedent`
-				The starter's models are now in this project, but this project's code does not render the example pages yet.
-
-				Next step: ask the user how to continue, for example adapt this site to the starter's models, or remove the example content and model their own designs. Then run the development server and open https://${repo}.${host}/builder to preview pages.
-			`,
+			`The repository has the starter's models and published pages. Previews and the slice simulator use ${new URL(adapter.localPreviewUrl).origin}.`,
 		);
 	} else {
 		console.info("\n---");
