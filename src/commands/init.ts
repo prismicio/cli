@@ -1,11 +1,9 @@
-import { readdir, rm } from "node:fs/promises";
-import { pathToFileURL } from "node:url";
+import { rm } from "node:fs/promises";
 
 import { type Adapter, FRAMEWORKS, getAdapter, NoSupportedFrameworkError } from "../adapters";
 import { getHost, getToken, reauthenticate } from "../auth";
 import { DEFAULT_PRISMIC_HOST, env } from "../env";
 import { CommandError, createCommand, exclusiveOptions, type CommandConfig } from "../lib/command";
-import { extractTarGzip } from "../lib/file";
 import {
 	getInstallCommand,
 	getMajorDependencyUpdates,
@@ -30,7 +28,6 @@ import { completeOnboardingSteps } from "../lib/prismic/onboarding";
 import { ForbiddenRequestError, UnauthorizedRequestError } from "../lib/request";
 import { sentryCaptureError } from "../lib/sentry";
 import { dedent } from "../lib/string";
-import { appendTrailingSlash } from "../lib/url";
 import {
 	type Config,
 	createConfig,
@@ -55,9 +52,9 @@ const config = {
 		dependencies, and pulls models from Prismic. Prismic generates a random
 		domain for the new repository. The domain cannot be chosen or changed.
 
-		New repositories are seeded from a starter project. In an empty folder,
-		init downloads the starter project's code. Init points the repository's
-		previews and slice simulator at the local development server. Use
+		New repositories are seeded with a starter's models and published pages.
+		Init points the repository's previews and slice simulator at the local
+		development server. Use
 		--empty to create a repository with no models, pages, or starter
 		preview.
 
@@ -161,18 +158,7 @@ export default createCommand(config, async ({ values }) => {
 		}
 	}
 
-	const isEmptyFolder =
-		!existingConfig &&
-		!legacySliceMachineConfig &&
-		(await readdir(process.cwd())).every((name) => name.startsWith("."));
-
-	if (isEmptyFolder && values.empty) {
-		throw new CommandError(
-			"An empty repository has no starter project to download. Run `prismic init --empty` inside a Next.js, Nuxt, or SvelteKit project, or run `prismic init` without --empty to start from the starter project.",
-		);
-	}
-
-	let adapter = isEmptyFolder ? undefined : await getProjectAdapter();
+	const adapter = await getProjectAdapter();
 
 	if (!repo) {
 		repo = await createRepo({ name: values["repo-name"], empty: values.empty, host });
@@ -187,21 +173,7 @@ export default createCommand(config, async ({ values }) => {
 	});
 
 	const { starter } = connectedRepository;
-	if (isEmptyFolder && !starter) {
-		throw new CommandError(
-			`Repository "${repo}" has no starter to download. Run \`prismic init --repo ${repo}\` inside the project that holds its code.`,
-		);
-	}
 	const isSeededRepository = starter?.id === INSTANT_START_STARTER_ID;
-	if (isEmptyFolder && isSeededRepository) {
-		console.info("Downloading the starter project...");
-		await downloadStarter(starter.deploymentUrl, repo);
-		existingConfig = await readConfig().catch((error) => {
-			if (error instanceof MissingPrismicConfigError) return undefined;
-			throw error;
-		});
-	}
-	adapter ??= await getProjectAdapter();
 
 	// The editor shows code snippets for the repository's framework.
 	const isTypeBuilderEnabled =
@@ -357,23 +329,13 @@ export default createCommand(config, async ({ values }) => {
 		console.info(
 			`The repository already has the starter's models and published pages. Previews and the slice simulator use ${new URL(adapter.localPreviewUrl).origin}.`,
 		);
-		if (isEmptyFolder) {
-			console.info(
-				dedent`
-					Downloaded the starter project's code into this folder. It renders the repository's pages.
+		console.info(
+			dedent`
+				The starter's models are now in this project, but this project's code does not render the example pages yet.
 
-					Next step: run \`npm install && npm run dev\`, then open https://${repo}.${host}/builder to preview and edit pages.
-				`,
-			);
-		} else {
-			console.info(
-				dedent`
-					Did not download the starter project's code, because this folder already has a project. The starter's models are now in this project, but this project's code does not render the example pages yet.
-
-					Next step: ask the user how to continue, for example adapt this site to the starter's models, or remove the example content and model their own designs. Then run the development server and open https://${repo}.${host}/builder to preview pages.
-				`,
-			);
-		}
+				Next step: ask the user how to continue, for example adapt this site to the starter's models, or remove the example content and model their own designs. Then run the development server and open https://${repo}.${host}/builder to preview pages.
+			`,
+		);
 	} else {
 		console.info("\n---");
 		console.info(`\nInitialized Prismic for repository "${repo}".`);
@@ -394,33 +356,14 @@ async function getProjectAdapter(): Promise<Adapter> {
 			throw error;
 		}
 		throw new CommandError(`
-			No supported framework found. \`prismic init\` needs a Next.js, Nuxt, or SvelteKit project, or an empty folder.
+			No supported framework found. \`prismic init\` needs a Next.js, Nuxt, or SvelteKit project.
 
 			Do one of the following:
 			  - Run this command inside an existing Next.js, Nuxt, or SvelteKit project.
-			  - Run this command in an empty folder to start from the Next.js starter project.
+			  - Create the project first, then run \`prismic init\` again.
 			  - To create the repository now, run \`prismic repo create --framework <${FRAMEWORKS.join("|")}>\`.
 			    Connect the project later with \`prismic init --repo <domain>\`.
 		`);
-	}
-}
-
-async function downloadStarter(deploymentUrl: string, repo: string): Promise<void> {
-	const url = new URL("/starter.tar.gz", deploymentUrl);
-	const archive = await fetch(url)
-		.then(async (response) => (response.ok ? response.arrayBuffer() : Promise.reject()))
-		.catch(() => {
-			throw new CommandError(
-				`Could not download the starter project from ${url}. Run \`prismic init --repo ${repo}\` to try again.`,
-			);
-		});
-
-	try {
-		await extractTarGzip(archive, appendTrailingSlash(pathToFileURL(process.cwd())));
-	} catch (error) {
-		throw new CommandError(
-			`The starter project could not be extracted: ${(error as Error).message}`,
-		);
 	}
 }
 

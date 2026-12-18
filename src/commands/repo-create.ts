@@ -60,10 +60,6 @@ export default createCommand(config, async ({ values }) => {
 	// The editor shows code snippets for the repository's framework.
 	if (framework) {
 		await enableTypeBuilder(framework, { repo: domain, getToken, host, onUnauthorized });
-	} else if (!empty) {
-		console.info(
-			`Run \`prismic init --repo ${domain}\` in an empty folder to download its starter project.`,
-		);
 	}
 });
 

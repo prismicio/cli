@@ -124,74 +124,7 @@ it("creates an empty repo with --empty", async ({
 	expect(previews.map((p) => p.url)).toEqual(["http://localhost:3000/api/preview"]);
 }, 60_000);
 
-it("downloads the starter project in an empty folder", async ({
-	expect,
-	home,
-	prismic,
-	token,
-	host,
-	password,
-	onTestFinished,
-}) => {
-	const folder = new URL("empty/", home);
-	await mkdir(folder);
-	const { stderr, exitCode, stdout } = await prismic("init", ["--no-setup"], {
-		nodeOptions: { cwd: fileURLToPath(folder) },
-	});
-	const name = stdout.match(/^Created repository: ([a-z0-9-]+)$/m)?.[1];
-	if (name) onTestFinished(() => deleteRepository(name, { token, password, host }));
-	expect(exitCode, stderr).toBe(0);
-	expect(stdout).toContain("Downloaded the starter project's code into this folder.");
-	expect(stdout).toContain(
-		`run \`npm install && npm run dev\`, then open https://${name}.${host}/builder`,
-	);
-
-	const packageJson = JSON.parse(await readFile(new URL("package.json", folder), "utf-8"));
-	expect(packageJson.dependencies).toHaveProperty("next");
-
-	const config = JSON.parse(await readFile(new URL("prismic.config.json", folder), "utf-8"));
-	expect(config.repositoryName).toBe(name);
-	await expect(readLocalCustomType(folder, "page")).resolves.toMatchObject({ id: "page" });
-}, 120_000);
-
-it("fails in an empty folder with --empty before creating a repository", async ({
-	expect,
-	home,
-	prismic,
-}) => {
-	const folder = new URL("empty/", home);
-	await mkdir(folder);
-	const { stdout, stderr, exitCode } = await prismic("init", ["--empty", "--no-setup"], {
-		nodeOptions: { cwd: fileURLToPath(folder) },
-	});
-	expect(exitCode).toBe(1);
-	expect(stderr).toContain("An empty repository has no starter project to download.");
-	expect(stdout).not.toContain("Created repository:");
-});
-
-it("fails in an empty folder when the repository has no starter", async ({
-	expect,
-	home,
-	prismic,
-	repo,
-}) => {
-	const folder = new URL("empty/", home);
-	await mkdir(folder);
-	const { stderr, exitCode } = await prismic("init", ["--repo", repo, "--no-setup"], {
-		nodeOptions: { cwd: fileURLToPath(folder) },
-	});
-	expect(exitCode).toBe(1);
-	expect(stderr).toContain(`Repository "${repo}" has no starter to download`);
-});
-
-it("does not download an Instant Start starter in an empty folder", async ({
-	expect,
-	home,
-	prismic,
-	token,
-	host,
-	password,
-}) => {
+it("fails in an empty folder", async ({ expect, home, prismic, token, host, password }) => {
 	const repo = await createInstantStartRepository({ token, host });
 	try {
 		const folder = new URL("empty/", home);

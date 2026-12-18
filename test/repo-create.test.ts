@@ -84,8 +84,6 @@ it("creates a repository outside a project", async ({
 	expect(domain).toBeDefined();
 
 	onTestFinished(() => deleteRepository(domain!, { token, password, host }));
-
-	expect(stdout).toContain(`Run \`prismic init --repo ${domain}\` in an empty folder`);
 });
 
 it("creates a repository with --framework outside a project", async ({

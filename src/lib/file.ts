@@ -1,10 +1,9 @@
 import { existsSync, watch } from "node:fs";
 import { access, mkdir, readFile, writeFile } from "node:fs/promises";
-import { isAbsolute, relative } from "node:path";
+import { relative } from "node:path";
 import { setTimeout as sleep } from "node:timers/promises";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { parseEnv } from "node:util";
-import { gunzipSync } from "node:zlib";
 
 import * as z from "zod/mini";
 
@@ -158,34 +157,4 @@ export async function unsetEnvFileVar(path: URL, key: string): Promise<void> {
 	contents = contents.replace(pattern, "");
 
 	await writeFile(path, contents);
-}
-
-// Extracts a `.tar.gz` archive into `dir`. Supports regular files and
-// directories only. Files that already exist are kept, not overwritten.
-export async function extractTarGzip(archive: ArrayBuffer, dir: URL): Promise<void> {
-	const tar = gunzipSync(archive);
-
-	// Reads the ustar entries: a 512-byte header, then the content padded to 512 bytes.
-	const text = (offset: number, length: number) =>
-		tar.toString("utf-8", offset, offset + length).replace(/\0.*$/s, "");
-	for (let offset = 0; offset + 512 <= tar.length && tar[offset];) {
-		const path = [text(offset + 345, 155), text(offset, 100)].filter(Boolean).join("/");
-		const size = parseInt(text(offset + 124, 12), 8);
-		const type = text(offset + 156, 1);
-		const content = tar.subarray(offset + 512, offset + 512 + size);
-		offset += 512 + Math.ceil(size / 512) * 512;
-
-		if (isAbsolute(path) || path.split(/[/\\]/).includes("..")) {
-			throw new Error(`Invalid file path: ${path}`);
-		}
-		if (type === "5") continue;
-		if (type !== "0" && type !== "") {
-			throw new Error(`Unsupported entry: ${path}`);
-		}
-		const file = new URL(path, dir);
-		await mkdir(new URL(".", file), { recursive: true });
-		await writeFile(file, content, { flag: "wx" }).catch((error) => {
-			if (error.code !== "EEXIST") throw error;
-		});
-	}
 }
