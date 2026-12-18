@@ -54,9 +54,8 @@ const config = {
 
 		New repositories are seeded with a starter's models and published pages.
 		Init points the repository's previews and slice simulator at the local
-		development server. Use
-		--empty to create a repository with no models, pages, or starter
-		preview.
+		development server. Use --empty to create a repository with no models,
+		pages, or starter preview.
 
 		Use --repo to connect to an existing repository instead. If a
 		slicemachine.config.json exists, its repository and settings will be
@@ -158,7 +157,23 @@ export default createCommand(config, async ({ values }) => {
 		}
 	}
 
-	const adapter = await getProjectAdapter();
+	let adapter: Adapter;
+	try {
+		adapter = await getAdapter();
+	} catch (error) {
+		if (!(error instanceof NoSupportedFrameworkError || error instanceof MissingPackageJson)) {
+			throw error;
+		}
+		throw new CommandError(`
+			No supported framework found. \`prismic init\` needs a Next.js, Nuxt, or SvelteKit project.
+
+			Do one of the following:
+			  - Run this command inside an existing Next.js, Nuxt, or SvelteKit project.
+			  - Create the project first, then run \`prismic init\` again.
+			  - To create the repository now, run \`prismic repo create --framework <${FRAMEWORKS.join("|")}>\`.
+			    Connect the project later with \`prismic init --repo <domain>\`.
+		`);
+	}
 
 	if (!repo) {
 		repo = await createRepo({ name: values["repo-name"], empty: values.empty, host });
@@ -271,13 +286,13 @@ export default createCommand(config, async ({ values }) => {
 	]);
 	const diff = diffModels(remote, local);
 
-	if (isExistingProjectHandoff && connectedRepository.starter) {
+	if (isExistingProjectHandoff && starter) {
 		if (remote.customTypes.length === 0 && remote.slices.length === 0) {
 			throw new CommandError(
 				`Repository "${repo}" has no starter models. Use a repository created from the starter in the Prismic dashboard.`,
 			);
 		}
-		await cleanupStarterProject(connectedRepository.starter);
+		await cleanupStarterProject(starter);
 	}
 
 	const hasStarterModelChanges =
@@ -307,12 +322,8 @@ export default createCommand(config, async ({ values }) => {
 		);
 	}
 
-	if (isExistingProjectHandoff && connectedRepository.starter) {
-		await completeStarterHandoff(adapter, connectedRepository.starter, {
-			repo,
-			getToken,
-			host,
-		});
+	if (isExistingProjectHandoff && starter) {
+		await completeStarterHandoff(adapter, starter, { repo, getToken, host });
 
 		if (!hasStarterModelChanges) {
 			console.info("\n---");
@@ -347,25 +358,6 @@ export default createCommand(config, async ({ values }) => {
 	const setupInstructions = await adapter.getSetupInstructions();
 	if (setupInstructions) console.info(`\n${setupInstructions}`);
 });
-
-async function getProjectAdapter(): Promise<Adapter> {
-	try {
-		return await getAdapter();
-	} catch (error) {
-		if (!(error instanceof NoSupportedFrameworkError || error instanceof MissingPackageJson)) {
-			throw error;
-		}
-		throw new CommandError(`
-			No supported framework found. \`prismic init\` needs a Next.js, Nuxt, or SvelteKit project.
-
-			Do one of the following:
-			  - Run this command inside an existing Next.js, Nuxt, or SvelteKit project.
-			  - Create the project first, then run \`prismic init\` again.
-			  - To create the repository now, run \`prismic repo create --framework <${FRAMEWORKS.join("|")}>\`.
-			    Connect the project later with \`prismic init --repo <domain>\`.
-		`);
-	}
-}
 
 async function isStarterPackage(starter: NonNullable<Repository["starter"]>): Promise<boolean> {
 	const packageJson = await readPackageJson();
