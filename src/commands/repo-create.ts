@@ -1,7 +1,8 @@
-import { FRAMEWORKS, getAdapter } from "../adapters";
+import { FRAMEWORKS, getAdapter, NoSupportedFrameworkError } from "../adapters";
 import { getHost, getToken, onUnauthorized, reauthenticate } from "../auth";
 import { detectAgent } from "../lib/ai";
 import { CommandError, createCommand, type CommandConfig } from "../lib/command";
+import { MissingPackageJson } from "../lib/packageJson";
 import { createRepository, enableTypeBuilder, setRepositoryName } from "../lib/prismic/client";
 import { completeOnboardingSteps } from "../lib/prismic/onboarding";
 
@@ -43,7 +44,10 @@ const config = {
 } satisfies CommandConfig;
 
 export default createCommand(config, async ({ values }) => {
-	const adapter = await getAdapter().catch(() => undefined);
+	const adapter = await getAdapter().catch((error) => {
+		if (error instanceof NoSupportedFrameworkError || error instanceof MissingPackageJson) return;
+		throw error;
+	});
 	const { name, empty, framework = adapter?.id } = values;
 	if (framework && !FRAMEWORKS.includes(framework)) {
 		throw new CommandError(

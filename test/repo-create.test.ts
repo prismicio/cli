@@ -1,3 +1,4 @@
+import { writeFile } from "node:fs/promises";
 import { fileURLToPath } from "node:url";
 
 import { captureOutput, it, waitForLoginPrompt } from "./it";
@@ -113,6 +114,18 @@ it("rejects an unsupported --framework", async ({ expect, prismic }) => {
 	const { stderr, exitCode } = await prismic("repo", ["create", "--framework", "invalid"]);
 	expect(exitCode).toBe(1);
 	expect(stderr).toContain('Unsupported framework "invalid"');
+});
+
+it("fails without creating a repository when package.json is invalid", async ({
+	expect,
+	project,
+	prismic,
+}) => {
+	await writeFile(new URL("package.json", project), "{");
+	const { stdout, stderr, exitCode } = await prismic("repo", ["create"]);
+	expect(exitCode).toBe(1);
+	expect(stderr).toContain("package.json");
+	expect(stdout).not.toContain("Repository created:");
 });
 
 it("creates a repository the Prismic MCP server can use", async ({
