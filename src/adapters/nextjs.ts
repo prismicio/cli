@@ -41,10 +41,13 @@ export class NextJsAdapter extends Adapter {
 	};
 
 	async setupProject(): Promise<void> {
+		const [client, react, next] = await Promise.all(
+			["@prismicio/client", "@prismicio/react", "@prismicio/next"].map(getNpmPackageVersion),
+		);
 		await addDependencies({
-			"@prismicio/client": `^${await getNpmPackageVersion("@prismicio/client")}`,
-			"@prismicio/react": `^${await getNpmPackageVersion("@prismicio/react")}`,
-			"@prismicio/next": `^${await getNpmPackageVersion("@prismicio/next")}`,
+			"@prismicio/client": `^${client}`,
+			"@prismicio/react": `^${react}`,
+			"@prismicio/next": `^${next}`,
 		});
 
 		const sourceRoot = await getSourceRoot();

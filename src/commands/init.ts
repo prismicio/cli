@@ -110,13 +110,22 @@ const config = {
 			type: "boolean",
 			description: "Skip framework scaffolding (dependencies and framework files)",
 		},
+		"no-install": {
+			type: "boolean",
+			description: "Add dependencies to package.json without installing them",
+		},
 		host: { type: "string", description: "Prismic host to use, e.g. eu.prismic.io" },
 	},
 } satisfies CommandConfig;
 
 export default createCommand(config, async ({ values }) => {
 	exclusiveOptions(values, ["repo", "repo-name"]);
-	const { repo: explicitRepo, "no-browser": noBrowser, "no-setup": noSetup } = values;
+	const {
+		repo: explicitRepo,
+		"no-browser": noBrowser,
+		"no-setup": noSetup,
+		"no-install": noInstall,
+	} = values;
 
 	let existingConfig: Config | undefined;
 	try {
@@ -280,16 +289,15 @@ export default createCommand(config, async ({ values }) => {
 		);
 	}
 
-	// Run package manager install
-	if (!noSetup) {
-		try {
-			console.info("Installing dependencies...");
-			await installDependencies();
-		} catch {
+	// Install while the models sync: nothing below needs node_modules.
+	let install: Promise<void> | undefined;
+	if (!noSetup && !noInstall) {
+		console.info("Installing dependencies...");
+		install = installDependencies().catch(async () => {
 			console.warn(
 				`Could not install dependencies. Run \`${await getInstallCommand()}\` to finish.\nThe rest of the setup is done, so you don't need to run \`prismic init\` again.`,
 			);
-		}
+		});
 	}
 
 	// Sync models from remote and generate types
@@ -317,6 +325,7 @@ export default createCommand(config, async ({ values }) => {
 	}
 
 	await adapter.generateTypes();
+	await install;
 	await completeOnboardingSteps(["connectPrismic"], { repo, getToken, host }).catch(() => {});
 
 	if (getLegacySlices(remote.customTypes).length > 0) {
