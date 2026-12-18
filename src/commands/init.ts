@@ -42,13 +42,20 @@ import {
 } from "../project";
 import { createRepo } from "./repo-create";
 
+const INSTANT_START_STARTER_ID = "prismicio-community/instant-start-nextjs";
+
 const config = {
 	name: "prismic init",
 	description: `
 		Initialize a new Prismic project by creating a repository and
 		prismic.config.json file. Detects the project framework, installs
-		dependencies, and pulls models from Prismic. The CLI generates a random
+		dependencies, and pulls models from Prismic. Prismic generates a random
 		domain for the new repository. The domain cannot be chosen or changed.
+
+		New repositories are seeded with a starter's models and published pages.
+		Init points the repository's previews and slice simulator at the local
+		development server. Use --empty to create a repository with no models,
+		pages, or starter preview.
 
 		Use --repo to connect to an existing repository instead. If a
 		slicemachine.config.json exists, its repository and settings will be
@@ -83,10 +90,13 @@ const config = {
 			type: "string",
 			description: "Display name for the new repository (its domain is generated)",
 		},
+		empty: { type: "boolean", description: "Create the repository without starter content" },
 		lang: {
 			type: "string",
 			short: "l",
-			description: "Master locale for a new repository (default: en-us)",
+			description: "Master locale for a new repository",
+			deprecated:
+				"New repositories use the starter's locale, en-us. To add a locale, run `prismic locale add <code>`.",
 		},
 		"no-browser": {
 			type: "boolean",
@@ -102,7 +112,7 @@ const config = {
 
 export default createCommand(config, async ({ values }) => {
 	exclusiveOptions(values, ["repo", "repo-name"]);
-	const { repo: explicitRepo, lang, "no-browser": noBrowser, "no-setup": noSetup } = values;
+	const { repo: explicitRepo, "no-browser": noBrowser, "no-setup": noSetup } = values;
 
 	let existingConfig: Config | undefined;
 	try {
@@ -147,16 +157,6 @@ export default createCommand(config, async ({ values }) => {
 		}
 	}
 
-	let connectedRepository: Repository | undefined;
-	if (repo) {
-		connectedRepository = await getRepository({ repo, getToken, host }).catch((error) => {
-			if (!(error instanceof ForbiddenRequestError)) throw error;
-			throw new CommandError(
-				`Repository "${repo}" not found in your account. Check the name or request access to the repository.`,
-			);
-		});
-	}
-
 	let adapter: Adapter;
 	try {
 		adapter = await getAdapter();
@@ -175,14 +175,25 @@ export default createCommand(config, async ({ values }) => {
 		`);
 	}
 
+	if (!repo) {
+		repo = await createRepo({ name: values["repo-name"], empty: values.empty, host });
+		console.info(`Created repository: ${repo}`);
+	}
+
+	const connectedRepository = await getRepository({ repo, getToken, host }).catch((error) => {
+		if (!(error instanceof ForbiddenRequestError)) throw error;
+		throw new CommandError(
+			`Repository "${repo}" not found in your account. Check the name or request access to the repository.`,
+		);
+	});
+
+	const { starter } = connectedRepository;
+	const isSeededRepository = starter?.id === INSTANT_START_STARTER_ID;
+
 	// The editor shows code snippets for the repository's framework.
 	const isTypeBuilderEnabled =
-		env.PRISMIC_TYPE_BUILDER_ENABLED ?? connectedRepository?.quotas?.sliceMachineEnabled;
-	if (
-		repo &&
-		connectedRepository &&
-		(!isTypeBuilderEnabled || connectedRepository.framework !== adapter.id)
-	) {
+		env.PRISMIC_TYPE_BUILDER_ENABLED ?? connectedRepository.quotas?.sliceMachineEnabled;
+	if (!isTypeBuilderEnabled || connectedRepository.framework !== adapter.id) {
 		try {
 			await enableTypeBuilder(adapter.id, { repo, getToken, host });
 			if (!isTypeBuilderEnabled)
@@ -198,16 +209,6 @@ export default createCommand(config, async ({ values }) => {
 				`Could not set the repository's framework to ${adapter.id}. Ask a repository administrator to run \`prismic init\`.`,
 			);
 		}
-	}
-
-	if (!repo) {
-		repo = await createRepo({
-			name: values["repo-name"],
-			lang,
-			framework: adapter.id,
-			host,
-		});
-		console.info(`Created repository: ${repo}`);
 	}
 
 	// Create or reconnect prismic.config.json
@@ -266,18 +267,6 @@ export default createCommand(config, async ({ values }) => {
 		);
 	}
 
-	// Run package manager install
-	if (!noSetup) {
-		try {
-			console.info("Installing dependencies...");
-			await installDependencies();
-		} catch {
-			console.warn(
-				`Could not install dependencies. Run \`${await getInstallCommand()}\` to finish.\nThe rest of the setup is done, so you don't need to run \`prismic init\` again.`,
-			);
-		}
-	}
-
 	// Sync models from remote and generate types
 	const [remote, local] = await Promise.all([
 		getRemoteModels({ repo, getToken, host }),
@@ -285,13 +274,13 @@ export default createCommand(config, async ({ values }) => {
 	]);
 	const diff = diffModels(remote, local);
 
-	if (isExistingProjectHandoff && connectedRepository?.starter) {
+	if (isExistingProjectHandoff && starter) {
 		if (remote.customTypes.length === 0 && remote.slices.length === 0) {
 			throw new CommandError(
 				`Repository "${repo}" has no starter models. Use a repository created from the starter in the Prismic dashboard.`,
 			);
 		}
-		await cleanupStarterProject(connectedRepository.starter);
+		await cleanupStarterProject(starter);
 	}
 
 	const hasStarterModelChanges =
@@ -303,6 +292,19 @@ export default createCommand(config, async ({ values }) => {
 	}
 
 	await adapter.generateTypes();
+
+	// Install last: an agent can work on the generated files during the install.
+	if (!noSetup) {
+		try {
+			console.info("Installing dependencies...");
+			await installDependencies();
+		} catch {
+			console.warn(
+				`Could not install dependencies. Run \`${await getInstallCommand()}\` to finish.\nThe rest of the setup is done, so you don't need to run \`prismic init\` again.`,
+			);
+		}
+	}
+
 	await completeOnboardingSteps(["connectPrismic"], { repo, getToken, host }).catch(() => {});
 
 	if (getLegacySlices(remote.customTypes).length > 0) {
@@ -321,12 +323,8 @@ export default createCommand(config, async ({ values }) => {
 		);
 	}
 
-	if (isExistingProjectHandoff && connectedRepository?.starter) {
-		await completeStarterHandoff(adapter, connectedRepository.starter, {
-			repo,
-			getToken,
-			host,
-		});
+	if (isExistingProjectHandoff && starter) {
+		await completeStarterHandoff(adapter, starter, { repo, getToken, host });
 
 		if (!hasStarterModelChanges) {
 			console.info("\n---");
@@ -335,6 +333,14 @@ export default createCommand(config, async ({ values }) => {
 			console.info(`- Open https://${repo}.${host}/builder to preview pages live`);
 			console.info("\nStart building 🚀");
 		}
+	} else if (isSeededRepository) {
+		await completeStarterHandoff(adapter, starter, { repo, getToken, host });
+
+		console.info("\n---");
+		console.info(`\nInitialized Prismic for repository "${repo}".`);
+		console.info(
+			`The repository has the starter's models and published pages. Previews and the slice simulator use ${new URL(adapter.localPreviewUrl).origin}.`,
+		);
 	} else {
 		console.info("\n---");
 		console.info(`\nInitialized Prismic for repository "${repo}".`);
@@ -362,7 +368,7 @@ async function completeStarterHandoff(
 		const { results: previews } = await getPreviews(config);
 		await Promise.all(
 			previews
-				.filter((preview) => preview.label === "Starter Preview")
+				.filter((preview) => preview.url.startsWith(starter.deploymentUrl))
 				.map((preview) => deletePreview(preview.id, config)),
 		);
 		const hasDevelopmentPreview = previews.some(

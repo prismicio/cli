@@ -1,18 +1,18 @@
-import { FRAMEWORKS, getAdapter } from "../adapters";
+import { FRAMEWORKS, getAdapter, NoSupportedFrameworkError } from "../adapters";
 import { getHost, getToken, onUnauthorized, reauthenticate } from "../auth";
 import { detectAgent } from "../lib/ai";
 import { CommandError, createCommand, type CommandConfig } from "../lib/command";
-import { checkIsDomainAvailable, createRepository, upsertLocale } from "../lib/prismic/client";
+import { MissingPackageJson } from "../lib/packageJson";
+import { createRepository, enableTypeBuilder, setRepositoryName } from "../lib/prismic/client";
 import { completeOnboardingSteps } from "../lib/prismic/onboarding";
-
-const MAX_DOMAIN_TRIES = 5;
 
 const config = {
 	name: "prismic repo create",
 	description: `
-		Create a new Prismic repository.
+		Create a new Prismic repository, seeded with the models and pages of a
+		starter project.
 
-		The CLI generates a random domain, shown in the output. The domain cannot
+		Prismic generates a random domain, shown in the output. The domain cannot
 		be chosen or changed. --name sets only the display name, which
 		\`prismic repo set-name\` can change later.
 
@@ -20,13 +20,19 @@ const config = {
 		you can try Prismic before signing up. The account is disabled after a couple
 		of days and deleted two weeks later. To keep the repository, claim the
 		account with the link this command prints.
+
+		Use --empty to create a repository with no models, pages, or starter
+		preview.
 	`,
 	options: {
 		name: { type: "string", short: "n", description: "Display name for the repository" },
+		empty: { type: "boolean", description: "Create the repository without starter content" },
 		lang: {
 			type: "string",
 			short: "l",
-			description: "Master locale for the new repository (default: en-us)",
+			description: "Master locale for the new repository",
+			deprecated:
+				"New repositories use the starter's locale, en-us. To add a locale, run `prismic locale add <code>`.",
 		},
 		framework: {
 			type: "string",
@@ -38,20 +44,12 @@ const config = {
 } satisfies CommandConfig;
 
 export default createCommand(config, async ({ values }) => {
-	const adapter = await getAdapter().catch(() => undefined);
-	const { name, lang, framework = adapter?.id } = values;
-	if (!framework) {
-		throw new CommandError(`
-			No supported framework found. The CLI needs a Next.js, Nuxt, or SvelteKit project to work with a repository.
-
-			Do one of the following:
-			  - Run this command inside an existing Next.js, Nuxt, or SvelteKit project.
-			  - Create the project first, then run \`prismic init\` to create and connect a repository.
-			  - Pass --framework <${FRAMEWORKS.join("|")}> to create the repository now.
-			    You still need a compatible project to use it. Connect one later with \`prismic init --repo <domain>\`.
-		`);
-	}
-	if (!FRAMEWORKS.includes(framework)) {
+	const adapter = await getAdapter().catch((error) => {
+		if (error instanceof NoSupportedFrameworkError || error instanceof MissingPackageJson) return;
+		throw error;
+	});
+	const { name, empty, framework = adapter?.id } = values;
+	if (framework && !FRAMEWORKS.includes(framework)) {
 		throw new CommandError(
 			`Unsupported framework "${framework}". Use one of: ${FRAMEWORKS.join(", ")}.`,
 		);
@@ -59,67 +57,38 @@ export default createCommand(config, async ({ values }) => {
 
 	const host = await getHost();
 	if (!process.env.CI && !(await getToken())) await reauthenticate({ guest: true });
-	const domain = await createRepo({ name, lang, framework, host });
-
+	const domain = await createRepo({ name, empty, host });
 	console.info(`Repository created: ${domain}`);
 	console.info(`URL: https://${domain}.${host}/`);
+
+	// The editor shows code snippets for the repository's framework.
+	if (framework) {
+		await enableTypeBuilder(framework, { repo: domain, getToken, host, onUnauthorized });
+	}
 });
 
 export async function createRepo(config: {
 	name?: string;
-	lang?: string;
-	framework: string;
+	empty?: boolean;
 	host: string;
 }): Promise<string> {
-	const { name, lang = "en-us", framework, host } = config;
-
-	const domain = await findAvailableDomain(host);
-	if (!domain) {
-		throw new CommandError("Failed to create a repository. Please try again.");
-	}
+	const { name, empty, host } = config;
 
 	const agent = detectAgent();
+	console.info("Creating repository...");
+	const repo = await createRepository({ empty, agent, getToken, host, onUnauthorized });
+	const repoConfig = { repo, getToken, host, onUnauthorized };
 
-	await createRepository({
-		domain,
-		name: name ?? domain,
-		framework,
-		agent,
-		getToken,
-		host,
-		onUnauthorized,
-	});
-
-	// A new repository has no locale, so set the master locale to make it usable.
-	await upsertLocale(
-		{ id: lang, isMaster: true },
-		{ repo: domain, getToken, host, onUnauthorized },
-	);
-
-	await completeOnboardingSteps(["createPrismicProject"], {
-		repo: domain,
-		getToken,
-		host,
-		onUnauthorized,
-	}).catch(() => {});
-
-	return domain;
-}
-
-async function findAvailableDomain(host: string): Promise<string | undefined> {
-	let domain;
-	for (let i = 0; i < MAX_DOMAIN_TRIES; i++) {
-		const candidate = crypto.randomUUID().replace(/-/g, "").slice(0, 8);
-		const available = await checkIsDomainAvailable({
-			domain: candidate,
-			getToken,
-			host,
-			onUnauthorized,
+	if (name) {
+		// The repository exists, so a naming failure must not hide its domain.
+		await setRepositoryName(name, repoConfig).catch(() => {
+			console.warn(
+				`Could not set the repository's name. Run \`prismic repo set-name <name> --repo ${repo}\` to set it.`,
+			);
 		});
-		if (available) {
-			domain = candidate;
-			break;
-		}
 	}
-	return domain;
+
+	await completeOnboardingSteps(["createPrismicProject"], repoConfig).catch(() => {});
+
+	return repo;
 }

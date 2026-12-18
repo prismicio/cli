@@ -3,6 +3,7 @@ import { createHash } from "node:crypto";
 import type { DynamicCustomTypeModel, SharedSliceModel } from "@prismicio/types-internal";
 import * as z from "zod/mini";
 
+import { CommandError } from "../command";
 import { BadRequestError, request, UnknownRequestError, type RequestOptions } from "../request";
 import { appendTrailingSlash, isSubdomain } from "../url";
 
@@ -192,6 +193,29 @@ export async function toggleOnboardingStep(
 		onUnauthorized: config.onUnauthorized,
 		schema: OnboardingStateSchema,
 	});
+}
+
+export async function createRepository(
+	config: Config & { empty?: boolean; agent: string | undefined },
+): Promise<string> {
+	const { empty, agent } = config;
+	const { repository } = await request(getRepositoryServiceUrl(config.host), {
+		method: "POST",
+		json: { empty, app: "cli", agent },
+		headers: { Authorization: `Bearer ${await config.getToken()}` },
+		onUnauthorized: config.onUnauthorized,
+		schema: z.object({ repository: z.string() }),
+		unknownErrorMessage:
+			"Failed to create repository. It may exist anyway, so run `prismic repo list` to check.",
+	}).catch((error) => {
+		// Prismic refused to create the repository, so nothing exists. The message says why.
+		if (error instanceof BadRequestError) {
+			const body = z.safeParse(z.object({ message: z.string() }), error.body);
+			if (body.success) throw new CommandError(body.data.message);
+		}
+		throw error;
+	});
+	return repository;
 }
 
 function getRepositoryServiceUrl(host: string): URL {
@@ -876,45 +900,6 @@ export class InvalidRepositoryDomainError extends Error {
 			`Check your repository domain: ${JSON.stringify(repo)}. Pass one repository domain per command, such as "my-repo".`,
 		);
 	}
-}
-
-export async function checkIsDomainAvailable(
-	config: Config & { domain: string },
-): Promise<boolean> {
-	const url = new URL(
-		`app/dashboard/repositories/${encodeURIComponent(config.domain)}/exists`,
-		getDashboardUrl(config.host),
-	);
-	return request(url, {
-		headers: { Authorization: `Bearer ${await config.getToken()}` },
-		onUnauthorized: config.onUnauthorized,
-		schema: z.boolean(),
-	});
-}
-
-export async function createRepository(
-	config: Config & {
-		domain: string;
-		name: string;
-		framework: string;
-		agent: string | undefined;
-	},
-): Promise<void> {
-	const { domain, name, framework, agent, host } = config;
-	const url = new URL("app/dashboard/repositories", getDashboardUrl(host));
-	url.searchParams.set("app", "cli");
-	if (agent) url.searchParams.set("agent", agent);
-	await request(url, {
-		method: "POST",
-		json: { domain, name, framework, plan: "personal" },
-		headers: { Authorization: `Bearer ${await config.getToken()}` },
-		onUnauthorized: config.onUnauthorized,
-		unknownErrorMessage: "Failed to create repository",
-	});
-}
-
-function getDashboardUrl(host: string): URL {
-	return new URL(`https://${host}/`);
 }
 
 const McpToolSchema = z.looseObject({
