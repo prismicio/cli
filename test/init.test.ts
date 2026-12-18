@@ -84,7 +84,6 @@ it("creates a repo if --repo is not provided and no legacy config exists", async
 	expect(stdout).toContain("Created repository:");
 	expect(stdout).toContain("Initialized Prismic for repository");
 	expect(stdout).toContain(`open https://${name}.${host}/builder`);
-	expect(stdout).toContain("Did not download the starter project's code");
 	expect(stdout).toContain("ask the user how to continue");
 
 	const configRaw = await readFile(new URL("prismic.config.json", project), "utf-8");

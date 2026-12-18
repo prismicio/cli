@@ -75,7 +75,14 @@ export async function createRepo(config: {
 	const repo = await createRepository({ empty, agent, getToken, host, onUnauthorized });
 	const repoConfig = { repo, getToken, host, onUnauthorized };
 
-	if (name) await setRepositoryName(name, repoConfig);
+	if (name) {
+		// The repository exists, so a naming failure must not hide its domain.
+		await setRepositoryName(name, repoConfig).catch(() => {
+			console.warn(
+				`Could not set the repository's name. Run \`prismic repo set-name <name> --repo ${repo}\` to set it.`,
+			);
+		});
+	}
 
 	await completeOnboardingSteps(["createPrismicProject"], repoConfig).catch(() => {});
 
