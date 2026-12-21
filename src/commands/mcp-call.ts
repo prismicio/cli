@@ -1,6 +1,6 @@
 import { text } from "node:stream/consumers";
 
-import { getHost, getToken, onUnauthorized } from "../auth";
+import { getHost, getToken, isGuest, onUnauthorized } from "../auth";
 import { CommandError, createCommand, type CommandConfig } from "../lib/command";
 import { callMcpTool, getMcpTools, McpError } from "../lib/prismic/client";
 import { ALLOWED_MCP_TOOLS, MCP_TOOLS_REQUIRING_CONFIRMATION } from "../lib/prismic/mcp";
@@ -31,6 +31,11 @@ const config = {
 } satisfies CommandConfig;
 
 export default createCommand(config, async ({ positionals, values }) => {
+	if (!(await isGuest()))
+		throw new CommandError(
+			"`prismic mcp` works only with a guest account. Help the user set up the Prismic MCP server instead: see `prismic docs view mcp`.",
+		);
+
 	const [name] = positionals;
 	const { input = "{}" } = values;
 	if (!ALLOWED_MCP_TOOLS.includes(name)) {
