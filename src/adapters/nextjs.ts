@@ -215,11 +215,12 @@ export class NextJsAdapter extends Adapter {
 		const basename = appRouter
 			? posix.join("app", routePath, "page")
 			: `pages/${routePath || "index"}`;
-		let path = new URL(`${basename}.${extension}`, sourceRoot);
 		const pages = appRouter ? "app/**/page" : "pages/**/*";
-		for (const file of await glob(`${pages}.{js,jsx,ts,tsx}`, { cwd: sourceRoot })) {
-			if (servesSamePage(file, basename)) path = new URL(file, sourceRoot);
-		}
+		const files = await glob(`${pages}.{js,jsx,ts,tsx}`, { cwd: sourceRoot });
+		const existing =
+			files.find((file) => file.startsWith(`${basename}.`)) ??
+			files.find((file) => servesSamePage(file, basename));
+		const path = new URL(existing ?? `${basename}.${extension}`, sourceRoot);
 		const typescript = await checkIsTypeScriptProject();
 		const cacheComponents = await checkUsesCacheComponents();
 		return [
@@ -266,7 +267,7 @@ async function deleteStarterHomePage(): Promise<void> {
 function servesSamePage(file: string, basename: string): boolean {
 	const page = file.replace(/\.\w+$/, "").replace(/\([^/]+\)\//g, "");
 	const parent = page.replace(/\[\[[^/]+\]\]\/?/, "");
-	const ignoreNames = (path: string) => path.replace(/\[[^/]+\]/g, "[]");
+	const ignoreNames = (path: string) => path.replace(/\[[^/]+\]/g, "[]").replace(/\/(index)?$/, "");
 	return [page, parent].map(ignoreNames).includes(ignoreNames(basename));
 }
 
