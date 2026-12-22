@@ -1,18 +1,20 @@
+import * as z from "zod/mini";
+
 import { FRAMEWORKS, getAdapter } from "../adapters";
 import { getHost, getToken, onUnauthorized, reauthenticate } from "../auth";
 import { detectAgent } from "../lib/ai";
 import { CommandError, createCommand, type CommandConfig } from "../lib/command";
-import { checkIsDomainAvailable, createRepository, upsertLocale } from "../lib/prismic/client";
+import { createRepository } from "../lib/prismic/client";
 import { completeOnboardingSteps } from "../lib/prismic/onboarding";
-
-const MAX_DOMAIN_TRIES = 5;
+import { BadRequestError } from "../lib/request";
 
 const config = {
 	name: "prismic repo create",
 	description: `
-		Create a new Prismic repository.
+		Create a new Prismic repository with starter content: a published
+		Homepage, its content types, and its slices. Use --empty to start without it.
 
-		The CLI generates a random domain, shown in the output. The domain cannot
+		Prismic generates a random domain, shown in the output. The domain cannot
 		be chosen or changed. --name sets only the display name, which
 		\`prismic repo set-name\` can change later.
 
@@ -28,6 +30,7 @@ const config = {
 			short: "l",
 			description: "Master locale for the new repository (default: en-us)",
 		},
+		empty: { type: "boolean", description: "Create the repository without starter content" },
 		framework: {
 			type: "string",
 			short: "f",
@@ -39,7 +42,7 @@ const config = {
 
 export default createCommand(config, async ({ values }) => {
 	const adapter = await getAdapter().catch(() => undefined);
-	const { name, lang, framework = adapter?.id } = values;
+	const { name, lang, empty, framework = adapter?.id } = values;
 	if (!framework) {
 		throw new CommandError(`
 			No supported framework found. The CLI needs a Next.js, Nuxt, or SvelteKit project to work with a repository.
@@ -59,67 +62,38 @@ export default createCommand(config, async ({ values }) => {
 
 	const host = await getHost();
 	if (!process.env.CI && !(await getToken())) await reauthenticate({ guest: true });
-	const domain = await createRepo({ name, lang, framework, host });
+	const domain = await createRepo({ name, lang, empty, framework, host });
 
 	console.info(`Repository created: ${domain}`);
 	console.info(`URL: https://${domain}.${host}/`);
 });
 
 export async function createRepo(config: {
-	name?: string;
-	lang?: string;
+	name: string | undefined;
+	lang: string | undefined;
+	empty: boolean | undefined;
 	framework: string;
 	host: string;
 }): Promise<string> {
-	const { name, lang = "en-us", framework, host } = config;
+	const { host } = config;
 
-	const domain = await findAvailableDomain(host);
-	if (!domain) {
-		throw new CommandError("Failed to create a repository. Please try again.");
-	}
-
-	const agent = detectAgent();
-
-	await createRepository({
-		domain,
-		name: name ?? domain,
-		framework,
-		agent,
+	const repo = await createRepository({
+		...config,
+		agent: detectAgent(),
 		getToken,
-		host,
 		onUnauthorized,
+	}).catch((error) => {
+		if (!(error instanceof BadRequestError)) throw error;
+		const body = z.safeParse(z.object({ message: z.string() }), error.body);
+		throw body.success ? new CommandError(body.data.message) : error;
 	});
 
-	// A new repository has no locale, so set the master locale to make it usable.
-	await upsertLocale(
-		{ id: lang, isMaster: true },
-		{ repo: domain, getToken, host, onUnauthorized },
-	);
-
 	await completeOnboardingSteps(["createPrismicProject"], {
-		repo: domain,
+		repo,
 		getToken,
 		host,
 		onUnauthorized,
 	}).catch(() => {});
 
-	return domain;
-}
-
-async function findAvailableDomain(host: string): Promise<string | undefined> {
-	let domain;
-	for (let i = 0; i < MAX_DOMAIN_TRIES; i++) {
-		const candidate = crypto.randomUUID().replace(/-/g, "").slice(0, 8);
-		const available = await checkIsDomainAvailable({
-			domain: candidate,
-			getToken,
-			host,
-			onUnauthorized,
-		});
-		if (available) {
-			domain = candidate;
-			break;
-		}
-	}
-	return domain;
+	return repo;
 }

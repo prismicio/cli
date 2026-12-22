@@ -194,6 +194,27 @@ export async function toggleOnboardingStep(
 	});
 }
 
+export async function createRepository(
+	config: Config & {
+		name: string | undefined;
+		framework: string;
+		lang: string | undefined;
+		empty: boolean | undefined;
+		agent: string | undefined;
+	},
+): Promise<string> {
+	const { name, framework, lang, empty, agent, getToken, host, onUnauthorized } = config;
+	const { repository } = await request(getRepositoryServiceUrl(host), {
+		method: "POST",
+		json: { name, framework, lang, empty, app: "cli", agent },
+		headers: { Authorization: `Bearer ${await getToken()}` },
+		onUnauthorized,
+		schema: z.object({ repository: z.string() }),
+		unknownErrorMessage: "Failed to create repository",
+	});
+	return repository;
+}
+
 function getRepositoryServiceUrl(host: string): URL {
 	return new URL(`https://api.internal.${host}/repository/`);
 }
@@ -876,45 +897,6 @@ export class InvalidRepositoryDomainError extends Error {
 			`Check your repository domain: ${JSON.stringify(repo)}. Pass one repository domain per command, such as "my-repo".`,
 		);
 	}
-}
-
-export async function checkIsDomainAvailable(
-	config: Config & { domain: string },
-): Promise<boolean> {
-	const url = new URL(
-		`app/dashboard/repositories/${encodeURIComponent(config.domain)}/exists`,
-		getDashboardUrl(config.host),
-	);
-	return request(url, {
-		headers: { Authorization: `Bearer ${await config.getToken()}` },
-		onUnauthorized: config.onUnauthorized,
-		schema: z.boolean(),
-	});
-}
-
-export async function createRepository(
-	config: Config & {
-		domain: string;
-		name: string;
-		framework: string;
-		agent: string | undefined;
-	},
-): Promise<void> {
-	const { domain, name, framework, agent, host } = config;
-	const url = new URL("app/dashboard/repositories", getDashboardUrl(host));
-	url.searchParams.set("app", "cli");
-	if (agent) url.searchParams.set("agent", agent);
-	await request(url, {
-		method: "POST",
-		json: { domain, name, framework, plan: "personal" },
-		headers: { Authorization: `Bearer ${await config.getToken()}` },
-		onUnauthorized: config.onUnauthorized,
-		unknownErrorMessage: "Failed to create repository",
-	});
-}
-
-function getDashboardUrl(host: string): URL {
-	return new URL(`https://${host}/`);
 }
 
 const McpToolSchema = z.looseObject({

@@ -47,8 +47,11 @@ const config = {
 	description: `
 		Initialize a new Prismic project by creating a repository and
 		prismic.config.json file. Detects the project framework, installs
-		dependencies, and pulls models from Prismic. The CLI generates a random
+		dependencies, and pulls models from Prismic. Prismic generates a random
 		domain for the new repository. The domain cannot be chosen or changed.
+
+		A new repository has starter content: a published Homepage, its content
+		types, and its slices. Use --empty to start without it.
 
 		Use --repo to connect to an existing repository instead. If a
 		slicemachine.config.json exists, its repository and settings will be
@@ -88,6 +91,7 @@ const config = {
 			short: "l",
 			description: "Master locale for a new repository (default: en-us)",
 		},
+		empty: { type: "boolean", description: "Create the new repository without starter content" },
 		"no-browser": {
 			type: "boolean",
 			description: "Skip opening the browser automatically during login",
@@ -102,7 +106,8 @@ const config = {
 
 export default createCommand(config, async ({ values }) => {
 	exclusiveOptions(values, ["repo", "repo-name"]);
-	const { repo: explicitRepo, lang, "no-browser": noBrowser, "no-setup": noSetup } = values;
+	exclusiveOptions(values, ["repo", "empty"]);
+	const { repo: explicitRepo, lang, empty, "no-browser": noBrowser, "no-setup": noSetup } = values;
 
 	let existingConfig: Config | undefined;
 	try {
@@ -204,6 +209,7 @@ export default createCommand(config, async ({ values }) => {
 		repo = await createRepo({
 			name: values["repo-name"],
 			lang,
+			empty,
 			framework: adapter.id,
 			host,
 		});
@@ -266,18 +272,6 @@ export default createCommand(config, async ({ values }) => {
 		);
 	}
 
-	// Run package manager install
-	if (!noSetup) {
-		try {
-			console.info("Installing dependencies...");
-			await installDependencies();
-		} catch {
-			console.warn(
-				`Could not install dependencies. Run \`${await getInstallCommand()}\` to finish.\nThe rest of the setup is done, so you don't need to run \`prismic init\` again.`,
-			);
-		}
-	}
-
 	// Sync models from remote and generate types
 	const [remote, local] = await Promise.all([
 		getRemoteModels({ repo, getToken, host }),
@@ -303,6 +297,19 @@ export default createCommand(config, async ({ values }) => {
 	}
 
 	await adapter.generateTypes();
+
+	// Installs last, so an agent can edit the generated files during the install.
+	if (!noSetup) {
+		try {
+			console.info("Installing dependencies...");
+			await installDependencies();
+		} catch {
+			console.warn(
+				`Could not install dependencies. Run \`${await getInstallCommand()}\` to finish.\nThe rest of the setup is done, so you don't need to run \`prismic init\` again.`,
+			);
+		}
+	}
+
 	await completeOnboardingSteps(["connectPrismic"], { repo, getToken, host }).catch(() => {});
 
 	if (getLegacySlices(remote.customTypes).length > 0) {
