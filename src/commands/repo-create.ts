@@ -75,8 +75,6 @@ export async function createRepo(config: {
 	framework: string;
 	host: string;
 }): Promise<string> {
-	const { host } = config;
-
 	const repo = await createRepository({
 		...config,
 		agent: detectAgent(),
@@ -91,7 +89,7 @@ export async function createRepo(config: {
 	await completeOnboardingSteps(["createPrismicProject"], {
 		repo,
 		getToken,
-		host,
+		host: config.host,
 		onUnauthorized,
 	}).catch(() => {});
 

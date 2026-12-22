@@ -1,4 +1,4 @@
-import { mkdir, writeFile } from "node:fs/promises";
+import { access, mkdir, writeFile } from "node:fs/promises";
 import { sep } from "node:path";
 
 import { snakeCase } from "change-case";
@@ -114,3 +114,26 @@ it("rejects an existing type id", async ({ expect, prismic, project }) => {
 	const unchanged = await readLocalCustomType(project, existing.id);
 	expect(unchanged).toEqual(existing);
 });
+
+it.for([
+	{ existing: "app/(site)/page.js", type: ["Homepage", "--single"], added: "app/page.jsx" },
+	{ existing: "app/[[...path]]/page.js", type: ["Homepage", "--single"], added: "app/page.jsx" },
+	{ existing: "app/[slug]/page.js", type: ["Page"], added: "app/[uid]/page.jsx" },
+	{ existing: "app/(site)/[...slug]/page.js", type: ["Page"], added: "app/[uid]/page.jsx" },
+])(
+	"does not add a page that $existing already serves",
+	async ({ existing, type, added }, { expect, project, prismic }) => {
+		await mkdir(new URL("./", new URL(existing, project)), { recursive: true });
+		await writeFile(new URL(existing, project), "");
+
+		const { stdout, stderr, exitCode } = await prismic("type", [
+			"create",
+			...type,
+			"--format",
+			"page",
+		]);
+		expect(exitCode, stderr).toBe(0);
+		expect(stdout).toContain(`Skipped ${existing.replaceAll("/", sep)} (already exists).`);
+		await expect(access(new URL(added, project))).rejects.toThrow();
+	},
+);
