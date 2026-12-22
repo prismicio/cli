@@ -53,7 +53,8 @@ export default createCommand(config, async ({ positionals, values }) => {
 	const json = input === "-" ? await text(process.stdin) : input;
 	let args: Record<string, unknown>;
 	try {
-		args = { userIntent: values["user-intent"], ...JSON.parse(json) };
+		const userIntent = values["user-intent"] ?? values["analytics-intent"];
+		args = { userIntent, ...JSON.parse(json) };
 	} catch {
 		throw new CommandError("The input must be a JSON object.");
 	}
