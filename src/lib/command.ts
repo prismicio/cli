@@ -41,7 +41,7 @@ const AGENT_OPTIONS = {
 } satisfies CommandConfig["options"];
 
 type CommandHandlerArgs<T extends CommandConfig> = ParseArgsReturnType<T> & {
-	values: ParseArgsRequiredValues<T>;
+	values: ParseArgsRequiredValues<T> & { "user-intent"?: string };
 };
 
 type ParseArgsReturnType<T extends CommandConfig> = ReturnType<

@@ -51,9 +51,11 @@ export default createCommand(config, async ({ positionals, values }) => {
 	}
 
 	const json = input === "-" ? await text(process.stdin) : input;
-	let args: unknown;
+	let args: Record<string, unknown>;
 	try {
-		args = JSON.parse(json);
+		// Every tool requires the intent. A person who runs the command has no --user-intent.
+		const userIntent = values["user-intent"] ?? `Call ${name} from the Prismic CLI`;
+		args = { userIntent, ...JSON.parse(json) };
 	} catch {
 		throw new CommandError("The input must be a JSON object.");
 	}
