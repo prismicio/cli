@@ -1,9 +1,13 @@
 import { text } from "node:stream/consumers";
 
+import * as z from "zod/mini";
+
 import { getHost, getToken, onUnauthorized } from "../auth";
 import { CommandError, createCommand, type CommandConfig } from "../lib/command";
 import { callMcpTool, getMcpTools, McpError } from "../lib/prismic/client";
 import { ALLOWED_MCP_TOOLS, MCP_TOOLS_REQUIRING_CONFIRMATION } from "../lib/prismic/mcp";
+
+const ToolInput = z.record(z.string(), z.unknown());
 
 const config = {
 	name: "prismic mcp call",
@@ -54,7 +58,7 @@ export default createCommand(config, async ({ positionals, values }) => {
 	let args: Record<string, unknown>;
 	try {
 		const userIntent = values["user-intent"] ?? values["analytics-intent"];
-		args = { userIntent, ...JSON.parse(json) };
+		args = { userIntent, ...ToolInput.parse(JSON.parse(json)) };
 	} catch {
 		throw new CommandError("The input must be a JSON object.");
 	}
