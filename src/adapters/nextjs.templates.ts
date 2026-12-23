@@ -100,6 +100,9 @@ export function pageTemplate({
 						const client = createClient();
 						const pages = await client.getAllByType("${model.id}");
 
+						// Next.js needs at least one page to build. The placeholder is not found.
+						if (pages.length === 0) return [{ uid: "__placeholder__" }];
+
 						return pages.map((page) => ({ uid: page.uid }));
 					}
 
@@ -135,6 +138,9 @@ export function pageTemplate({
 				export async function generateStaticParams() {
 					const client = createClient();
 					const pages = await client.getAllByType("${model.id}");
+
+					// Next.js needs at least one page to build. The placeholder is not found.
+					if (pages.length === 0) return [{ uid: "__placeholder__" }];
 
 					return pages.map((page) => ({ uid: page.uid }));
 				}
