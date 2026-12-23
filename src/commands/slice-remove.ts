@@ -18,7 +18,7 @@ export default createCommand(config, async ({ positionals }) => {
 	for (const { model } of await adapter.getCustomTypes()) {
 		let isConnected = false;
 		for (const field of Object.values(model.json).flatMap((tab) => Object.values(tab))) {
-			if (field.type !== "Slices" || !field.config?.choices?.[id]) continue;
+			if (field.type !== "Slices" || field.config?.choices?.[id]?.type !== "SharedSlice") continue;
 			delete field.config.choices[id];
 			isConnected = true;
 		}

@@ -62,3 +62,20 @@ it("disconnects the slice from every type", async ({ expect, prismic, project })
 		expect(updated).toContain(otherSlice.id);
 	}
 });
+
+it("keeps a legacy slice with the same ID", async ({ expect, prismic, project }) => {
+	const slice = buildSlice();
+	const customType = buildCustomType({
+		json: {
+			Main: { body: { type: "Slices", config: { choices: { [slice.id]: { type: "Slice" } } } } },
+		},
+	});
+
+	await writeLocalSlice(project, slice);
+	await writeLocalCustomType(project, customType);
+
+	const { stderr, exitCode } = await prismic("slice", ["remove", slice.id]);
+	expect(exitCode, stderr).toBe(0);
+
+	expect(await readLocalCustomType(project, customType.id)).toEqual(customType);
+});
