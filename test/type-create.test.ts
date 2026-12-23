@@ -122,10 +122,12 @@ it.for([
 	{ existing: "app/(site)/[...slug]/page.js", type: ["Page"], added: "app/[uid]/page.jsx" },
 	{ existing: "pages/[[...path]].js", type: ["Homepage", "--single"], added: "pages/index.jsx" },
 	{ existing: "pages/[slug]/index.js", type: ["Page"], added: "pages/[uid].jsx" },
+	{ existing: "pages/index.js", type: ["Homepage", "--single"], added: "app/page.jsx" },
 ])(
 	"does not add a page that $existing already serves",
 	async ({ existing, type, added }, { expect, project, prismic }) => {
 		await rm(new URL("app/", project), { recursive: true });
+		await mkdir(new URL(`${added.split("/")[0]}/`, project));
 		await mkdir(new URL("./", new URL(existing, project)), { recursive: true });
 		await writeFile(new URL(existing, project), "");
 
