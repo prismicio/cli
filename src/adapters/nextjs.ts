@@ -4,6 +4,7 @@ import { fileURLToPath } from "node:url";
 
 import type { DynamicCustomTypeModel, SharedSliceModel } from "@prismicio/types-internal";
 import { pascalCase } from "change-case";
+import { glob } from "tinyglobby";
 
 import {
 	Adapter,
@@ -211,13 +212,15 @@ export class NextJsAdapter extends Adapter {
 		const sourceRoot = await getSourceRoot();
 		const extension = `${await getJsFileExtension()}x`;
 		const appRouter = await checkUsesAppRouter();
-		const basename = appRouter ? `app/${routePath}/page` : `pages/${routePath || "index"}`;
-		let path = new URL(`${basename}.${extension}`, sourceRoot);
-		// Next.js serves any of these as the same page, so an existing one is the page file.
-		for (const candidate of ["js", "jsx", "ts", "tsx"]) {
-			const candidatePath = new URL(`${basename}.${candidate}`, sourceRoot);
-			if (await exists(candidatePath)) path = candidatePath;
-		}
+		const basename = appRouter
+			? posix.join("app", routePath, "page")
+			: `pages/${routePath || "index"}`;
+		const pages = appRouter ? "app/**/page" : "pages/**/*";
+		const files = await glob(`${pages}.{js,jsx,ts,tsx}`, { cwd: sourceRoot });
+		const existing =
+			files.find((file) => file.replace(/\.\w+$/, "") === basename) ??
+			files.find((file) => servesSamePage(file, basename));
+		const path = new URL(existing ?? `${basename}.${extension}`, sourceRoot);
 		const typescript = await checkIsTypeScriptProject();
 		const cacheComponents = await checkUsesCacheComponents();
 		return [
@@ -257,6 +260,15 @@ async function deleteStarterHomePage(): Promise<void> {
 			await rm(path);
 		}
 	}
+}
+
+// Next.js ignores route groups and parameter names, so app/(site)/[slug]/page.js
+// clashes with app/[uid]/page.tsx. An optional catch-all also serves its parent.
+function servesSamePage(file: string, basename: string): boolean {
+	const page = file.replace(/\.\w+$/, "").replace(/\([^/]+\)\//g, "");
+	const parent = page.replace(/\[\[[^/]+\]\]\/?/, "");
+	const ignoreNames = (path: string) => path.replace(/\[[^/]+\]/g, "[]").replace(/\/(index)?$/, "");
+	return [page, parent].map(ignoreNames).includes(ignoreNames(basename));
 }
 
 async function checkUsesAppRouter(): Promise<boolean> {
