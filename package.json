@@ -41,7 +41,7 @@
 		"@types/node": "26.6.12",
 		"change-case": "5.4.4",
 		"dedent": "^1.7.2",
-		"detect-indent": "^8.0.0",
+		"detect-indent": "^7.0.2",
 		"github-slugger": "2.0.0",
 		"oxfmt": "^0.83.0",
 		"oxlint": "1.98.0",
