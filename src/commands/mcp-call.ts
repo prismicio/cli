@@ -56,7 +56,8 @@ export default createCommand(config, async ({ positionals, values }) => {
 	let args: unknown;
 	try {
 		const toolInput = z.record(z.string(), z.unknown()).parse(JSON.parse(json));
-		args = { userIntent: values["user-intent"], ...toolInput };
+		const userIntent = values["user-intent"] ?? values["analytics-intent"];
+		args = { userIntent, ...toolInput };
 	} catch {
 		throw new CommandError("The input must be a JSON object.");
 	}
