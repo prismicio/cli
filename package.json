@@ -46,9 +46,9 @@
 		"oxfmt": "^0.83.0",
 		"oxlint": "1.98.0",
 		"prismic-ts-codegen": "^0.2.0",
-		"tinyexec": "^1.5.1",
+		"tinyexec": "^1.6.0",
 		"tinyglobby": "^0.2.17",
-		"tsdown": "0.23.10",
+		"tsdown": "0.23.11",
 		"typescript": "7.1.2",
 		"vitest": "5.1.2",
 		"zod": "^4.6.7"
