@@ -1,7 +1,13 @@
 import { fileURLToPath } from "node:url";
 
 import { captureOutput, it, waitForLoginPrompt } from "./it";
-import { deleteRepository, getLocales, getMCPActivationStatus, getRepository } from "./prismic";
+import {
+	deleteRepository,
+	getCustomTypes,
+	getLocales,
+	getMCPActivationStatus,
+	getRepository,
+} from "./prismic";
 
 it("supports --help", async ({ expect, prismic }) => {
 	const { stdout, stderr, exitCode } = await prismic("repo", ["create", "--help"]);
@@ -24,6 +30,34 @@ it("creates a repository", async ({ expect, prismic, token, host, password, onTe
 	const repository = await getRepository({ repo: domain!, token, host });
 	expect(repository.framework).toBe("next");
 	expect(repository.quotas?.sliceMachineEnabled).toBe(true);
+
+	const customTypes = await getCustomTypes({ repo: domain!, token, host });
+	expect(customTypes.map((customType) => customType.id).sort()).toEqual(["homepage", "page"]);
+});
+
+it("creates a repository without example content with --empty", async ({
+	expect,
+	prismic,
+	token,
+	host,
+	password,
+	onTestFinished,
+}) => {
+	const { stdout, stderr, exitCode } = await prismic("repo", ["create", "--empty"]);
+	expect(exitCode, stderr).toBe(0);
+
+	const domain = stdout.match(/Repository created: (\S+)/)?.[1];
+	expect(domain).toBeDefined();
+
+	onTestFinished(() => deleteRepository(domain!, { token, password, host }));
+
+	await expect(getCustomTypes({ repo: domain!, token, host })).resolves.toEqual([]);
+});
+
+it("explains why a repository can't be created", async ({ expect, prismic }) => {
+	const { stderr, exitCode } = await prismic("repo", ["create", "--lang", "not-a-language"]);
+	expect(exitCode).toBe(1);
+	expect(stderr).toContain('"not-a-language" is not a supported language.');
 });
 
 it("fails outside a supported framework project", async ({ expect, prismic, home }) => {
