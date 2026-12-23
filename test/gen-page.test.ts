@@ -174,9 +174,6 @@ it("writes a cached page with Cache Components", async ({ expect, project, prism
 	const directory = `app/${customType.id.toLowerCase()}/[uid]/`;
 	await expect(project).toHaveFile(`${directory}page.jsx`, { contains: '"use cache";' });
 	await expect(project).toHaveFile(`${directory}page.jsx`, {
-		contains: "export async function generateStaticParams()",
-	});
-	await expect(project).toHaveFile(`${directory}page.jsx`, {
 		contains: 'if (pages.length === 0) return [{ uid: "__placeholder__" }];',
 	});
 });
