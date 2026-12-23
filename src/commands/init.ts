@@ -272,6 +272,18 @@ export default createCommand(config, async ({ values }) => {
 		);
 	}
 
+	// Run package manager install
+	if (!noSetup) {
+		try {
+			console.info("Installing dependencies...");
+			await installDependencies();
+		} catch {
+			console.warn(
+				`Could not install dependencies. Run \`${await getInstallCommand()}\` to finish.\nThe rest of the setup is done, so you don't need to run \`prismic init\` again.`,
+			);
+		}
+	}
+
 	// Sync models from remote and generate types
 	const [remote, local] = await Promise.all([
 		getRemoteModels({ repo, getToken, host }),
@@ -297,19 +309,6 @@ export default createCommand(config, async ({ values }) => {
 	}
 
 	await adapter.generateTypes();
-
-	// Installs last, so an agent can edit the generated files during the install.
-	if (!noSetup) {
-		try {
-			console.info("Installing dependencies...");
-			await installDependencies();
-		} catch {
-			console.warn(
-				`Could not install dependencies. Run \`${await getInstallCommand()}\` to finish.\nThe rest of the setup is done, so you don't need to run \`prismic init\` again.`,
-			);
-		}
-	}
-
 	await completeOnboardingSteps(["connectPrismic"], { repo, getToken, host }).catch(() => {});
 
 	if (getLegacySlices(remote.customTypes).length > 0) {
