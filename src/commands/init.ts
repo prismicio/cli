@@ -50,7 +50,7 @@ const config = {
 		dependencies, and pulls models from Prismic. Prismic generates a random
 		domain for the new repository. The domain cannot be chosen or changed.
 
-		A new repository has starter content: a published Homepage, its content
+		A new repository has example content: a published Homepage, its content
 		types, and its slices. Use --empty to start without it.
 
 		Use --repo to connect to an existing repository instead. If a
@@ -91,7 +91,7 @@ const config = {
 			short: "l",
 			description: "Master locale for a new repository (default: en-us)",
 		},
-		empty: { type: "boolean", description: "Create the new repository without starter content" },
+		empty: { type: "boolean", description: "Create the new repository without example content" },
 		"no-browser": {
 			type: "boolean",
 			description: "Skip opening the browser automatically during login",

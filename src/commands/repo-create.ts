@@ -11,7 +11,7 @@ import { BadRequestError } from "../lib/request";
 const config = {
 	name: "prismic repo create",
 	description: `
-		Create a new Prismic repository with starter content: a published
+		Create a new Prismic repository with example content: a published
 		Homepage, its content types, and its slices. Use --empty to start without it.
 
 		Prismic generates a random domain, shown in the output. The domain cannot
@@ -30,7 +30,7 @@ const config = {
 			short: "l",
 			description: "Master locale for the new repository (default: en-us)",
 		},
-		empty: { type: "boolean", description: "Create the repository without starter content" },
+		empty: { type: "boolean", description: "Create the repository without example content" },
 		framework: {
 			type: "string",
 			short: "f",

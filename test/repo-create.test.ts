@@ -35,7 +35,7 @@ it("creates a repository", async ({ expect, prismic, token, host, password, onTe
 	expect(customTypes.map((customType) => customType.id).sort()).toEqual(["homepage", "page"]);
 });
 
-it("creates a repository without starter content with --empty", async ({
+it("creates a repository without example content with --empty", async ({
 	expect,
 	prismic,
 	token,
