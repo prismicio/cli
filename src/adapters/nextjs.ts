@@ -218,7 +218,7 @@ export class NextJsAdapter extends Adapter {
 		const pages = appRouter ? "app/**/page" : "pages/**/*";
 		const files = await glob(`${pages}.{js,jsx,ts,tsx}`, { cwd: sourceRoot });
 		const existing =
-			files.find((file) => file.startsWith(`${basename}.`)) ??
+			files.find((file) => file.replace(/\.\w+$/, "") === basename) ??
 			files.find((file) => servesSamePage(file, basename));
 		const path = new URL(existing ?? `${basename}.${extension}`, sourceRoot);
 		const typescript = await checkIsTypeScriptProject();
