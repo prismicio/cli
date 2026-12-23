@@ -1,4 +1,12 @@
-import { buildSlice, it, readLocalSlice, writeLocalSlice } from "./it";
+import {
+	buildCustomType,
+	buildSlice,
+	it,
+	readLocalCustomType,
+	readLocalSlice,
+	writeLocalCustomType,
+	writeLocalSlice,
+} from "./it";
 
 it("supports --help", async ({ expect, prismic }) => {
 	const { stdout, stderr, exitCode } = await prismic("slice", ["remove", "--help"]);
@@ -16,4 +24,41 @@ it("removes a slice", async ({ expect, prismic, project }) => {
 
 	const removed = await readLocalSlice(project, slice.id);
 	expect(removed).toBeUndefined();
+});
+
+it("disconnects the slice from every type", async ({ expect, prismic, project }) => {
+	const slice = buildSlice();
+	const otherSlice = buildSlice();
+	const buildPageType = (sliceZone: string) =>
+		buildCustomType({
+			format: "page",
+			json: {
+				Main: {
+					[sliceZone]: {
+						type: "Slices",
+						config: {
+							choices: {
+								[slice.id]: { type: "SharedSlice" },
+								[otherSlice.id]: { type: "SharedSlice" },
+							},
+						},
+					},
+				},
+			},
+		});
+	const customTypes = [buildPageType("slices"), buildPageType("body")];
+
+	await writeLocalSlice(project, slice);
+	await writeLocalSlice(project, otherSlice);
+	for (const customType of customTypes) await writeLocalCustomType(project, customType);
+
+	const { stdout, stderr, exitCode } = await prismic("slice", ["remove", slice.id]);
+	expect(exitCode, stderr).toBe(0);
+
+	for (const { id } of customTypes) {
+		expect(stdout).toContain(`Disconnected slice "${slice.id}" from "${id}"`);
+		const updated = JSON.stringify(await readLocalCustomType(project, id));
+		expect(updated).not.toContain(slice.id);
+		expect(updated).toContain(otherSlice.id);
+	}
 });
