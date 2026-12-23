@@ -108,9 +108,9 @@ export function pageTemplate({
 
 					async function getPage(uid: string, ref?: string) {
 						"use cache";
-						cacheLife("max");
 						const client = createClient();
 						const page = await client.getByUID("${model.id}", uid, { ref }).catch(() => notFound());
+						cacheLife("max");
 						cacheTagPrismicPages([page]);
 						return page;
 					}
@@ -151,9 +151,9 @@ export function pageTemplate({
 				 */
 				async function getPage(uid, ref) {
 					"use cache";
-					cacheLife("max");
 					const client = createClient();
 					const page = await client.getByUID("${model.id}", uid, { ref }).catch(() => notFound());
+					cacheLife("max");
 					cacheTagPrismicPages([page]);
 					return page;
 				}
@@ -177,9 +177,9 @@ export function pageTemplate({
 
 				async function getPage(ref?: string) {
 					"use cache";
-					cacheLife("max");
 					const client = createClient();
 					const page = await client.getSingle("${model.id}", { ref }).catch(() => notFound());
+					cacheLife("max");
 					cacheTagPrismicPages([page]);
 					return page;
 				}
@@ -205,9 +205,9 @@ export function pageTemplate({
 			 */
 			async function getPage(ref) {
 				"use cache";
-				cacheLife("max");
 				const client = createClient();
 				const page = await client.getSingle("${model.id}", { ref }).catch(() => notFound());
+				cacheLife("max");
 				cacheTagPrismicPages([page]);
 				return page;
 			}
