@@ -100,14 +100,17 @@ export function pageTemplate({
 						const client = createClient();
 						const pages = await client.getAllByType("${model.id}");
 
+						// Next.js needs at least one page to build.
+						if (pages.length === 0) return [{ uid: "__placeholder__" }];
+
 						return pages.map((page) => ({ uid: page.uid }));
 					}
 
 					async function getPage(uid: string, ref?: string) {
 						"use cache";
-						cacheLife("max");
 						const client = createClient();
 						const page = await client.getByUID("${model.id}", uid, { ref }).catch(() => notFound());
+						cacheLife("max");
 						cacheTagPrismicPages([page]);
 						return page;
 					}
@@ -136,6 +139,9 @@ export function pageTemplate({
 					const client = createClient();
 					const pages = await client.getAllByType("${model.id}");
 
+					// Next.js needs at least one page to build.
+					if (pages.length === 0) return [{ uid: "__placeholder__" }];
+
 					return pages.map((page) => ({ uid: page.uid }));
 				}
 
@@ -145,9 +151,9 @@ export function pageTemplate({
 				 */
 				async function getPage(uid, ref) {
 					"use cache";
-					cacheLife("max");
 					const client = createClient();
 					const page = await client.getByUID("${model.id}", uid, { ref }).catch(() => notFound());
+					cacheLife("max");
 					cacheTagPrismicPages([page]);
 					return page;
 				}
@@ -171,9 +177,9 @@ export function pageTemplate({
 
 				async function getPage(ref?: string) {
 					"use cache";
-					cacheLife("max");
 					const client = createClient();
 					const page = await client.getSingle("${model.id}", { ref }).catch(() => notFound());
+					cacheLife("max");
 					cacheTagPrismicPages([page]);
 					return page;
 				}
@@ -199,9 +205,9 @@ export function pageTemplate({
 			 */
 			async function getPage(ref) {
 				"use cache";
-				cacheLife("max");
 				const client = createClient();
 				const page = await client.getSingle("${model.id}", { ref }).catch(() => notFound());
+				cacheLife("max");
 				cacheTagPrismicPages([page]);
 				return page;
 			}

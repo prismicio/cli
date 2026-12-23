@@ -13,6 +13,8 @@ it("calls a tool", async ({ expect, prismic, repo }) => {
 		"list_releases",
 		"--input",
 		input,
+		"--user-intent",
+		"List the releases",
 	]);
 	expect(exitCode, stderr).toBe(0);
 	expect(stdout).toContain("releases:");
@@ -24,10 +26,23 @@ it("calls a tool", async ({ expect, prismic, repo }) => {
 
 it("reads the input from stdin", async ({ expect, prismic, repo }) => {
 	const proc = prismic("mcp", ["call", "list_releases", "--input", "-"]);
-	proc.process?.stdin?.end(JSON.stringify({ repository: repo }));
+	proc.process?.stdin?.end(JSON.stringify({ repository: repo, userIntent: "List the releases" }));
 	const { stdout, stderr, exitCode } = await proc;
 	expect(exitCode, stderr).toBe(0);
 	expect(stdout).toContain("releases:");
+});
+
+it("rejects a call without an intent", async ({ expect, prismic, repo }) => {
+	const input = JSON.stringify({ repository: repo });
+	const { stderr, exitCode } = await prismic("mcp", ["call", "list_releases", "--input", input]);
+	expect(exitCode).toBe(1);
+	expect(stderr).toContain("userIntent");
+});
+
+it("rejects input that is not an object", async ({ expect, prismic }) => {
+	const { stderr, exitCode } = await prismic("mcp", ["call", "list_releases", "--input", "null"]);
+	expect(exitCode).toBe(1);
+	expect(stderr).toContain("The input must be a JSON object.");
 });
 
 it("rejects input passed as an argument", async ({ expect, prismic }) => {

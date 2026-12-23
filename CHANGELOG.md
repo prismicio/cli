@@ -1,5 +1,15 @@
 # Changelog
 
+## [1.35.1](https://github.com/prismicio/cli/compare/v1.35.0...v1.35.1) (2026-12-23)
+
+
+### Bug Fixes
+
+* **mcp:** send the user intent with every tool call ([#558](https://github.com/prismicio/cli/issues/558)) ([5d8d168](https://github.com/prismicio/cli/commit/5d8d168911428f49b1a819233cccda8d09fc272e))
+* **nextjs:** build a page type that has no pages with Cache Components ([#560](https://github.com/prismicio/cli/issues/560)) ([5008ab5](https://github.com/prismicio/cli/commit/5008ab5f533cb6cd70b1fdc43d468ae94192811b))
+* **nextjs:** keep a missing page cached for minutes, not a month ([#561](https://github.com/prismicio/cli/issues/561)) ([781d3a6](https://github.com/prismicio/cli/commit/781d3a6f5c923bfb37f2c2c70789638b29a1f31e))
+* **slice:** disconnect a removed slice from every type ([#562](https://github.com/prismicio/cli/issues/562)) ([af62b54](https://github.com/prismicio/cli/commit/af62b547e6cc677dd1c397d429f5338411145c9b))
+
 ## [1.35.0](https://github.com/prismicio/cli/compare/v1.34.1...v1.35.0) (2026-12-17)
 
 

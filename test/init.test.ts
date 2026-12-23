@@ -1,4 +1,4 @@
-import { access, mkdir, readFile, rm, writeFile } from "node:fs/promises";
+import { access, mkdir, readFile, rm, stat, writeFile } from "node:fs/promises";
 
 import { describe } from "vitest";
 
@@ -434,15 +434,21 @@ it("turns on the Type Builder when it is not enabled", async ({
 	expect(stdout).toContain(`Turned on the Type Builder for repository "${repo}".`);
 });
 
-it("installs dependencies", { timeout: 30_000 }, async ({ expect, project, prismic, repo }) => {
-	await rm(new URL("prismic.config.json", project));
+it(
+	"installs dependencies after the project files are ready",
+	{ timeout: 30_000 },
+	async ({ expect, project, prismic, repo }) => {
+		await rm(new URL("prismic.config.json", project));
 
-	const { stderr, exitCode } = await prismic("init", ["--repo", repo]);
-	expect(exitCode, stderr).toBe(0);
+		const { stderr, exitCode } = await prismic("init", ["--repo", repo]);
+		expect(exitCode, stderr).toBe(0);
 
-	// Verify the stubbed npm was invoked (it creates package-lock.json)
-	await expect(access(new URL("package-lock.json", project))).resolves.toBeUndefined();
-});
+		// Verify the stubbed npm was invoked (it creates package-lock.json)
+		const install = await stat(new URL("package-lock.json", project));
+		const types = await stat(new URL("prismicio-types.d.ts", project));
+		expect(install.mtimeMs).toBeGreaterThanOrEqual(types.mtimeMs);
+	},
+);
 
 it(
 	"tells the user how to finish when the install fails",
