@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.35.2](https://github.com/prismicio/cli/compare/v1.35.1...v1.35.2) (2026-12-25)
+
+
+### Bug Fixes
+
+* leave existing Next.js pages alone and install packages last ([#563](https://github.com/prismicio/cli/issues/563)) ([4207f89](https://github.com/prismicio/cli/commit/4207f89641aae5a3b995cdeb0ce1ea1074d8e0a9))
+
 ## [1.35.1](https://github.com/prismicio/cli/compare/v1.35.0...v1.35.1) (2026-12-23)
 
 
