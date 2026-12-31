@@ -47,8 +47,11 @@ const config = {
 	description: `
 		Initialize a new Prismic project by creating a repository and
 		prismic.config.json file. Detects the project framework, installs
-		dependencies, and pulls models from Prismic. The CLI generates a random
+		dependencies, and pulls models from Prismic. Prismic generates a random
 		domain for the new repository. The domain cannot be chosen or changed.
+
+		A new repository has example content: a published Homepage, its content
+		types, and its slices. Use --empty to start without it.
 
 		Use --repo to connect to an existing repository instead. If a
 		slicemachine.config.json exists, its repository and settings will be
@@ -88,6 +91,7 @@ const config = {
 			short: "l",
 			description: "Master locale for a new repository (default: en-us)",
 		},
+		empty: { type: "boolean", description: "Create the new repository without example content" },
 		"no-browser": {
 			type: "boolean",
 			description: "Skip opening the browser automatically during login",
@@ -102,7 +106,8 @@ const config = {
 
 export default createCommand(config, async ({ values }) => {
 	exclusiveOptions(values, ["repo", "repo-name"]);
-	const { repo: explicitRepo, lang, "no-browser": noBrowser, "no-setup": noSetup } = values;
+	exclusiveOptions(values, ["repo", "empty"]);
+	const { repo: explicitRepo, lang, empty, "no-browser": noBrowser, "no-setup": noSetup } = values;
 
 	let existingConfig: Config | undefined;
 	try {
@@ -204,6 +209,7 @@ export default createCommand(config, async ({ values }) => {
 		repo = await createRepo({
 			name: values["repo-name"],
 			lang,
+			empty,
 			framework: adapter.id,
 			host,
 		});
